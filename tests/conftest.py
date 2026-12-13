@@ -4,6 +4,7 @@
 # which ships its own `custom_components` and would otherwise shadow this one.
 import custom_components.boneio  # noqa: F401, I001
 
+import asyncio
 import json
 import ssl
 from collections.abc import Awaitable, Callable, Iterator
@@ -74,6 +75,8 @@ class FakeClient:
         # Every area request, as (request, *arguments), also one that raised ``call_error``.
         self.calls: list[tuple[Any, ...]] = []
         self.call_error: BoneIOError | None = None
+        # While set, an area request stays open until the test sets this event.
+        self.hold: asyncio.Event | None = None
         self.start_error: BoneIOError | None = None
         self.stops = 0
         # What the integration constructed the client with.
@@ -133,6 +136,8 @@ class FakeClient:
 
     async def set_area(self, device_id: str, area_name: str | None) -> None:
         self.calls.append(("set_area", device_id, area_name))
+        if self.hold is not None:
+            await self.hold.wait()
         if self.call_error is not None:
             raise self.call_error
 

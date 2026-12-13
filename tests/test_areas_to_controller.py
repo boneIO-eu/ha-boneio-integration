@@ -2,19 +2,34 @@
 
 import asyncio
 from dataclasses import replace
+from typing import Any
+from unittest.mock import patch
 
-from aioboneio import Area, AreasChanged, CommandError, DeviceUpdated, NotConnected, SnapshotLoaded
+from aioboneio import Area, AreasChanged, CannotConnect, CommandError, DeviceUpdated, NotConnected, SnapshotLoaded
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.boneio.areas import AREA_SYNC
 
-from .conftest import FakeClient, SetupIntegration
+from .conftest import FakeClient, SetupIntegration, snapshot_for
 from .test_devices import BLIND, CONTROLLER, SLAVE, area_name, move_in_ha, registered
 
 KITCHEN_LIGHT = "blk_test01_output_out1"  # a child of the controller, in Salon like the blind
+HALL_SWITCH = "blk_test01_input_in3"  # an input's own device, in Salon too (see with_input_device)
+
+
+def with_input_device() -> dict[str, Any]:
+    """The fixture snapshot with the door sensor on a device of its own, as an input with an area has."""
+    snapshot = snapshot_for("blk_test01")
+    snapshot["devices"].append(
+        {"id": HALL_SWITCH, "name": "Hall switch", "kind": "child", "parent": "blk_test01", "area": "salon"}
+    )
+    door = next(item for item in snapshot["entities"] if item["id"] == "boneio_blk_test01_binary_sensordoor")
+    door["device"] = HALL_SWITCH
+    return snapshot
 
 
 def announce(fake: FakeClient, area_id: str, name: str) -> None:
@@ -41,7 +56,8 @@ async def test_cleared_area_sends_none(hass: HomeAssistant, setup_integration: S
 
 
 async def test_removed_area_clears_its_devices(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
-    _, fake = await setup_integration()
+    entry, fake = await setup_integration(with_input_device())
+    assert area_name(hass, registered(hass, entry, HALL_SWITCH)) == "Salon"
     areas = ar.async_get(hass)
     salon = areas.async_get_area_by_name("Salon")
     assert salon is not None
@@ -61,29 +77,41 @@ async def test_controller_and_via_devices_stay_in_home_assistant(
 
 
 async def test_echo_writes_nothing_and_sends_nothing(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    """The controller sends the echo before the request's result: the registry is not even written."""
+    entry, fake = await setup_integration()
+    fake.hold = asyncio.Event()
+    move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
+    before = registered(hass, entry, BLIND)
+
+    registry = dr.async_get(hass)
+    with patch.object(registry, "async_update_child_device", wraps=registry.async_update_child_device) as writes:
+        announce(fake, "kitchen", "Kitchen")
+        moved_on_controller(fake, BLIND, "kitchen")
+    assert writes.call_count == 0
+    fake.hold.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", BLIND, "Kitchen")]
+    assert registered(hass, entry, BLIND) == before
+
+
+async def test_echo_after_the_result_changes_nothing(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
     entry, fake = await setup_integration()
     move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
     await hass.async_block_till_done(wait_background_tasks=True)
     before = registered(hass, entry, BLIND)
+    events = async_capture_events(hass, dr.EVENT_DEVICE_REGISTRY_UPDATED)
 
     announce(fake, "kitchen", "Kitchen")
     moved_on_controller(fake, BLIND, "kitchen")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls == [("set_area", BLIND, "Kitchen")]
     assert registered(hass, entry, BLIND) == before
+    assert [event for event in events if event.data["device_id"] == before.id] == []
 
 
 async def test_fast_a_b_c_ends_at_c(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
     entry, fake = await setup_integration()
-    gate = asyncio.Event()
-    send = fake.set_area
-
-    async def held(device_id: str, area_name: str | None) -> None:
-        await send(device_id, area_name)
-        if area_name == "Garage":
-            await gate.wait()
-
-    fake.set_area = held  # type: ignore[method-assign]
+    fake.hold = gate = asyncio.Event()
     move_in_ha(hass, registered(hass, entry, BLIND), "Garage")
     move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
     assert fake.calls == [("set_area", BLIND, "Garage")]
@@ -127,6 +155,42 @@ async def test_refused_area_stays_in_home_assistant(hass: HomeAssistant, setup_i
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls == [("set_area", BLIND, "Kitchen")]
     assert area_name(hass, registered(hass, entry, BLIND)) == "Kitchen"
+
+
+async def test_timed_out_area_is_dropped(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    """A request with no answer may have taken effect, so it is not sent again over a later change."""
+    entry, fake = await setup_integration()
+    fake.call_error = CannotConnect("no answer came in time")
+    move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake.call_error = None
+
+    moved_on_controller(fake, BLIND, "garage")
+    assert area_name(hass, registered(hass, entry, BLIND)) == "Garage"
+    fake.push(SnapshotLoaded())
+    move_in_ha(hass, registered(hass, entry, KITCHEN_LIGHT), "Office")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", BLIND, "Kitchen"), ("set_area", KITCHEN_LIGHT, "Office")]
+    assert area_name(hass, registered(hass, entry, BLIND)) == "Garage"
+
+
+async def test_cleared_area_of_an_input_stays_in_home_assistant(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration(with_input_device())
+    dr.async_get(hass).async_update_child_device(registered(hass, entry, HALL_SWITCH).id, area_id=None)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+    assert registered(hass, entry, HALL_SWITCH).area_id is None
+
+
+async def test_input_moved_to_an_area_goes_to_the_controller(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration(with_input_device())
+    move_in_ha(hass, registered(hass, entry, HALL_SWITCH), "Hall")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", HALL_SWITCH, "Hall")]
 
 
 async def test_change_while_disconnected_is_sent_after_the_snapshot(

@@ -14,7 +14,6 @@ from aioboneio import (
     BoneIOError,
     CertificateError,
     Client,
-    CommandError,
     Connected,
     DeviceUpdated,
     Disconnected,
@@ -25,6 +24,7 @@ from aioboneio import (
     Forbidden,
     InvalidAuth,
     Message,
+    NotConnected,
     PairingOffer,
     SnapshotLoaded,
     StateChanged,
@@ -273,9 +273,11 @@ class BoneIOHub:
             )
 
     async def _async_send_areas(self) -> None:
-        """Send the waiting areas in turn; on a lost connection they wait for the next snapshot.
+        """Send the waiting areas in turn.
 
-        With the entry's option off, the waiting areas are dropped instead.
+        When the connection ended, the areas wait for the next snapshot. Any other failure drops the area: a request
+        left unanswered may still have taken effect, and sending it again later could undo a newer change. With the
+        entry's option off, the waiting areas are dropped.
         """
         while self._areas_to_send:
             if not self.sync_areas:
@@ -286,11 +288,11 @@ class BoneIOHub:
             self._sending_area = device_id
             try:
                 await self.client.set_area(device_id, name)
-            except CommandError as err:
-                _LOGGER.debug("The controller did not put %s in an area: %s", device_id, err.code)
-            except BoneIOError:
+            except NotConnected:
                 self._areas_to_send.setdefault(device_id, name)
                 return
+            except BoneIOError as err:
+                _LOGGER.debug("The controller did not put %s in an area: %s", device_id, err)
             finally:
                 self._sending_area = None
 

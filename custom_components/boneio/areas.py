@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
 AREA_SYNC: HassKey[AreaSync] = HassKey(f"{DOMAIN}_area_sync")
 
+SOURCE_INPUT = "input"
+
 # Entry option: send the areas of this entry's devices set in Home Assistant to its controller (default on).
 CONF_SYNC_AREAS = "sync_areas"
 
@@ -67,7 +69,11 @@ class AreaSync:
 
     @callback
     def _device_changed(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
-        """Send the new area of a child device whose entry syncs areas; the event holds the old one."""
+        """Send the new area of a child device whose entry syncs areas; the event holds the old one.
+
+        A cleared area of an input's device stays in Home Assistant only: on the controller it would remove the
+        input's own device for good. An input's device is one carrying an entity whose source is an input.
+        """
         data = event.data
         if data["action"] != "update" or "area_id" not in data["changes"] or self.writing is not None:
             return
@@ -78,7 +84,13 @@ class AreaSync:
             registered = dr.async_get(self.hass).async_get(registry_id)
             if hub.sync_areas and device.kind == KIND_CHILD and registered is not None:
                 area = ar.async_get(self.hass).async_get_area(registered.area_id) if registered.area_id else None
-                hub.async_push_area(device.id, area.name if area is not None else None)
+                if area is not None:
+                    hub.async_push_area(device.id, area.name)
+                elif not any(
+                    entity.device == device.id and entity.source == SOURCE_INPUT
+                    for entity in hub.client.entities.values()
+                ):
+                    hub.async_push_area(device.id, None)
             return
 
 
