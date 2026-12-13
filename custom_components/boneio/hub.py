@@ -17,6 +17,7 @@ from aioboneio import (
     Client,
     CommandError,
     Connected,
+    ControllerReady,
     DeviceUpdated,
     Disconnected,
     EntityAdded,
@@ -56,6 +57,7 @@ from .devices import (
     async_remove_empty_child,
     async_take_area_renames,
 )
+from .repairs import async_update_stale_issue
 
 if TYPE_CHECKING:
     from .areas import AreaSync
@@ -92,7 +94,8 @@ class BoneIOHub:
     another platform this integration has (an ``EntityAdded`` or ``EntityUpdated`` with another platform for an
     entity already handed over). An entity that is just missing from a snapshot, or moved to a platform this
     integration lacks, loses its object and keeps its entry, so it comes back with the same entry when the
-    controller reports it again.
+    controller reports it again. The one other way is the repair the person confirms, which removes the entries the
+    controller does not report, only while it is connected and ready (see ``repairs``).
 
     Areas set in Home Assistant go to the controller one request at a time, and of the areas asked for a device only
     the last counts. While one is on its way, what the controller reports of that device's area is noted but not
@@ -255,6 +258,7 @@ class BoneIOHub:
         """Note that every platform has had its setup, so a platform without an adder is really unsupported."""
         self._platforms_ready = True
         self._report_skipped()
+        async_update_stale_issue(self)
 
     def _report_skipped(self) -> None:
         """Log once per platform the entities whose platform this integration has no adder for."""
@@ -434,6 +438,11 @@ class BoneIOHub:
 
     @callback
     def _on_message(self, message: Message) -> None:
+        self._handle(message)
+        if isinstance(message, ControllerReady | SnapshotLoaded | EntityAdded | EntityRemoved):
+            async_update_stale_issue(self)
+
+    def _handle(self, message: Message) -> None:
         if isinstance(message, StateChanged):
             if (changed := self.objects.get(message.entity.id)) is not None:
                 self._write(changed)

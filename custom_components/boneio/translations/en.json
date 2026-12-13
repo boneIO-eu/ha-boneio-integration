@@ -137,6 +137,24 @@
     "api_https_required": {
       "title": "{name} needs its HTTPS port",
       "description": "The boneIO Black controller {name} refuses the connection (reason: {code}). Change its address to the controller's HTTPS port."
+    },
+    "stale_entities": {
+      "title": "{name} no longer has {count} entities",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Remove the entities {name} no longer has",
+            "description": "The boneIO Black controller {name} no longer reports these entities:\n\n{names}\n\nRemoving them also deletes their history. If the controller's configuration is incomplete, for example after a failed restore, fix it first, so that entities it has only not loaded yet are not removed."
+          },
+          "confirm_more": {
+            "title": "Remove the entities {name} no longer has",
+            "description": "The boneIO Black controller {name} no longer reports these entities:\n\n{names}\n\nand {more} more. Removing them also deletes their history. If the controller's configuration is incomplete, for example after a failed restore, fix it first, so that entities it has only not loaded yet are not removed."
+          }
+        },
+        "abort": {
+          "not_ready": "The controller is not connected and ready, so nothing was removed. Try again once it is."
+        }
+      }
     }
   },
   "options": {

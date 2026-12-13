@@ -16,6 +16,7 @@ from .areas import async_get_area_sync
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
 from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, api_refused_issue_id, unsupported_version_issue_id
+from .repairs import stale_entities_issue_id
 
 PLATFORMS = [
     Platform.ALARM_CONTROL_PANEL,
@@ -84,6 +85,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> N
     """Drop the repair issues the entry may have raised."""
     ir.async_delete_issue(hass, DOMAIN, unsupported_version_issue_id(entry))
     ir.async_delete_issue(hass, DOMAIN, api_refused_issue_id(entry))
+    ir.async_delete_issue(hass, DOMAIN, stale_entities_issue_id(entry))
 
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: BoneIOConfigEntry, device: DeviceEntry) -> bool:
