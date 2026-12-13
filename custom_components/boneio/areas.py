@@ -267,6 +267,7 @@ def plan(state: AreaState, views: Views) -> Plan:
     writes: list[WriteDevice | RenameHa | MoveHa] = []
     request: SetArea | RenameArea | None = None
     moved: set[str] = set()
+    names = dict(views.ha_areas)
 
     for area, link in list(links.items()):
         ha_name, name = views.ha_areas[link.ha], views.ctl_areas[area]
@@ -275,6 +276,7 @@ def plan(state: AreaState, views: Views) -> Plan:
                 taken = ha_by_name.get(normalize_name(name))
                 if taken is None or taken == link.ha:
                     writes.append(RenameHa(link.ha, name))
+                    names[link.ha] = name
                     continue
                 for device in views.devices:
                     if device.ctl == area and device.ha == link.ha:
@@ -304,7 +306,7 @@ def plan(state: AreaState, views: Views) -> Plan:
                 create = views.ctl_areas[device.ctl] if device.ctl is not None and linked is None else None
                 writes.append(WriteDevice(device.id, linked, create))
             case Step.SEND:
-                sent_name = views.ha_areas[device.ha] if device.ha is not None else None
+                sent_name = names[device.ha] if device.ha is not None else None
                 request = request or SetArea(device.id, sent_name, device.ha)
 
     return Plan(tuple(writes), request)

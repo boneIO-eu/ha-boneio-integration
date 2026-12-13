@@ -463,3 +463,18 @@ def test_run_two_controllers_share_an_area_renamed_on_the_first() -> None:
     assert run(second_state, ha, second) == 1
     assert run(first_state, ha, first) == 0
     assert ha.areas["h1"] == first.areas["c1"] == second.areas["d1"] == "Living room"
+
+
+def test_run_device_sent_into_an_area_renamed_in_the_same_pass_goes_by_the_new_name() -> None:
+    ha = Ha({"h1": "Salon", "h2": "Kitchen"}, {"out1": "h1", "out3": "h2"})
+    ctl = Ctl({"c1": "Salon", "c2": "Kitchen"}, {"out1": "c1", "out3": "c2"})
+    state = AreaState({}, {})
+    assert run(state, ha, ctl) == 0
+    ctl.areas["c1"] = "Living"
+    ha.devices["out3"] = "h1"
+    first = plan(state, views_of(ha, ctl))
+    assert first.writes == (RenameHa("h1", "Living"),)
+    assert first.request == SetArea("out3", "Living", "h1")
+    assert run(state, ha, ctl) == 1
+    assert ctl_names(ctl) == {"out1": "Living", "out3": "Living"}
+    assert "Salon" not in ctl.areas.values()
