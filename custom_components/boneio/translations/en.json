@@ -39,7 +39,10 @@
     "abort": {
       "already_configured": "This controller is already added.",
       "untrusted": "The controller could not be trusted, and nothing was sent to it.",
-      "unsupported_version": "The controller does not speak this integration's protocol version. Update the boneIO Black application on the controller, or this integration."
+      "unsupported_version": "The controller does not speak this integration's protocol version. Update the boneIO Black application on the controller, or this integration.",
+      "key_left_cannot_connect": "Could not connect with the new key. Try again later. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
+      "key_left_unsupported_version": "The controller does not speak this integration's protocol version. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
+      "key_left_already_configured": "This controller is already added. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant."
     }
   },
   "exceptions": {

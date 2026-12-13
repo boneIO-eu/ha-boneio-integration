@@ -231,25 +231,42 @@ async def test_certificate_error_when_making_the_key_aborts(hass: HomeAssistant,
 
 
 @pytest.mark.parametrize(
-    ("error", "kind", "value"),
+    ("error", "reason"),
     [
-        (CertificateError(), "abort", "untrusted"),
-        (UnsupportedVersion(2, 2), "abort", "unsupported_version"),
-        (CannotConnect(), "form", "cannot_connect"),
+        (CertificateError(), "key_left_cannot_connect"),
+        (UnsupportedVersion(2, 2), "key_left_unsupported_version"),
+        (CannotConnect(), "key_left_cannot_connect"),
+        (InvalidAuth(), "key_left_cannot_connect"),
+        (Forbidden(), "key_left_cannot_connect"),
     ],
 )
-async def test_connection_errors_after_the_key(
-    hass: HomeAssistant, mocks: Mocks, error: Exception, kind: str, value: str
+async def test_connection_errors_after_the_key_abort_naming_it(
+    hass: HomeAssistant, mocks: Mocks, error: Exception, reason: str
 ) -> None:
     mocks.client.start.side_effect = error
     result = await _login(hass, await _confirm(hass, await _start(hass, ADDRESS)))
-    if kind == "abort":
-        assert result["type"] is FlowResultType.ABORT
-        assert result["reason"] == value
-    else:
-        assert result["type"] is FlowResultType.FORM
-        assert result["errors"] == {"base": value}
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == reason
+    assert result["description_placeholders"] == {"name": mocks.create.call_args.kwargs["name"]}
+    assert mocks.create.await_count == 1
     assert mocks.client.stop.await_count == 1
+
+
+async def test_no_hello_after_the_key_aborts_naming_it(hass: HomeAssistant, mocks: Mocks) -> None:
+    mocks.client.hello = None
+    result = await _login(hass, await _confirm(hass, await _start(hass, ADDRESS)))
+    assert result["reason"] == "key_left_cannot_connect"
+    assert result["description_placeholders"]["name"].startswith("Home Assistant")
+    assert mocks.create.await_count == 1
+
+
+async def test_a_failed_fetch_leaves_no_offer(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _start(hass, ADDRESS)
+    mocks.fetch.side_effect = CannotConnect()
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    assert flow._offer is not None
+    assert await flow._async_pair("ctl.local", 8443) == "cannot_connect"
+    assert flow._offer is None
 
 
 async def test_known_address_aborts_before_any_request(hass: HomeAssistant, mocks: Mocks) -> None:
@@ -270,7 +287,9 @@ async def test_known_serial_aborts(hass: HomeAssistant, mocks: Mocks) -> None:
     ).add_to_hass(hass)
     result = await _login(hass, await _confirm(hass, await _start(hass, ADDRESS)))
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "key_left_already_configured"
+    assert result["description_placeholders"] == {"name": mocks.create.call_args.kwargs["name"]}
+    assert mocks.create.await_count == 1
 
 
 async def test_key_name_fits_the_controller(hass: HomeAssistant, mocks: Mocks) -> None:

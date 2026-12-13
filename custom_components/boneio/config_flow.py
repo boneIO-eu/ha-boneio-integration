@@ -13,6 +13,7 @@ from aioboneio import (
     Client,
     Forbidden,
     InvalidAuth,
+    Key,
     NotEnabled,
     NotReady,
     PairingError,
@@ -22,6 +23,7 @@ from aioboneio import (
     create_key,
     fetch_pairing,
 )
+from aiohttp import ClientSession
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -82,6 +84,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         Returns an error code when the caller's form should be shown again with it; the flow is aborted
         when the controller cannot be trusted.
         """
+        self._offer = None
         try:
             offer = await fetch_pairing(
                 async_get_clientsession(self.hass), host, port, system_context=get_default_context()
@@ -125,38 +128,17 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
             session = async_get_clientsession(self.hass)
             try:
                 key = await create_key(session, offer, user_input[CONF_USERNAME], user_input[CONF_PASSWORD], name=name)
-                client = Client(session, offer.host, key, tls=offer.tls, port=offer.port)
-                try:
-                    await client.start()
-                    hello = client.hello
-                finally:
-                    await client.stop()
             except InvalidAuth:
                 errors["base"] = "invalid_auth"
             except Forbidden:
                 errors["base"] = "not_admin"
             except CertificateError:
                 return self.async_abort(reason="untrusted")
-            except UnsupportedVersion:
-                return self.async_abort(reason="unsupported_version")
             except BoneIOError as err:
                 errors["base"] = _retry_error(err) or "cannot_connect"
             else:
-                if hello is None:
-                    errors["base"] = "cannot_connect"
-                else:
-                    await self.async_set_unique_id(hello.serial)
-                    self._abort_if_unique_id_configured()
-                    return self.async_create_entry(
-                        title=hello.name,
-                        data={
-                            CONF_HOST: offer.host,
-                            CONF_PORT: offer.port,
-                            CONF_TRUST: offer.trust,
-                            CONF_CA: b64encode(offer.ca).decode() if offer.ca is not None else None,
-                            CONF_KEY: key.to_dict(),
-                        },
-                    )
+                # A key exists on the controller from here on: never ask for the password again.
+                return await self._async_finish(session, offer, key, name)
         schema = probatio.Schema(
             {
                 probatio.Required(CONF_USERNAME): str,
@@ -166,4 +148,32 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         suggested = {CONF_USERNAME: user_input[CONF_USERNAME]} if user_input else None
         return self.async_show_form(
             step_id="credentials", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
+        )
+
+    async def _async_finish(self, session: ClientSession, offer: PairingOffer, key: Key, name: str) -> ConfigFlowResult:
+        """Connect once with the new key and create the entry; every other ending names the key left behind."""
+        left = {"name": name}
+        client = Client(session, offer.host, key, tls=offer.tls, port=offer.port)
+        try:
+            await client.start()
+            hello = client.hello
+        except UnsupportedVersion:
+            return self.async_abort(reason="key_left_unsupported_version", description_placeholders=left)
+        except BoneIOError:
+            hello = None
+        finally:
+            await client.stop()
+        if hello is None:
+            return self.async_abort(reason="key_left_cannot_connect", description_placeholders=left)
+        await self.async_set_unique_id(hello.serial)
+        self._abort_if_unique_id_configured(error="key_left_already_configured", description_placeholders=left)
+        return self.async_create_entry(
+            title=hello.name,
+            data={
+                CONF_HOST: offer.host,
+                CONF_PORT: offer.port,
+                CONF_TRUST: offer.trust,
+                CONF_CA: b64encode(offer.ca).decode() if offer.ca is not None else None,
+                CONF_KEY: key.to_dict(),
+            },
         )
