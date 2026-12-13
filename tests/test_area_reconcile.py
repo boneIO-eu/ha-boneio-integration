@@ -208,6 +208,22 @@ async def test_removed_entry_takes_its_state_along(
     assert store_key(entry.entry_id) not in hass_storage
 
 
+async def test_device_removed_from_the_registry_takes_its_pair_along(
+    hass: HomeAssistant, setup_integration: SetupIntegration, hass_storage: dict[str, Any]
+) -> None:
+    entry, _ = await setup_integration()
+    hub = entry.runtime_data
+    assert BLIND in hub.areas.state.devices
+    dr.async_get(hass).async_remove_device(registered(hass, entry, BLIND).id)
+    assert BLIND not in hub.device_ids
+
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    stored = hass_storage[store_key(entry.entry_id)]["data"]["devices"]
+    assert BLIND not in stored
+    assert SLAVE in stored
+
+
 async def test_request_cut_off_by_an_unload_is_sent_again(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:

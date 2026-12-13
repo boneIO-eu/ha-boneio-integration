@@ -137,5 +137,3 @@ def async_remove_empty_child(hub: BoneIOHub, device_id: str) -> None:
     if child is None or er.async_entries_for_device(er.async_get(hub.hass), child.id, include_disabled_entities=True):
         return
     registry.async_remove_device(child.id)
-    hub.device_ids.pop(device_id, None)
-    hub.areas.forget(device_id)

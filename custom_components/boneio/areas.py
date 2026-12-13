@@ -41,10 +41,11 @@ RATE_LIMIT_WAIT = 60
 
 
 class AreaSync:
-    """The one listener of the device and area registries for the hubs of every entry; it only wakes them.
+    """The one listener of the device and area registries for the hubs of every entry.
 
     It lives in ``hass.data`` while at least one hub is added, and so do its registry listeners. A device's area
-    change wakes the hub that registered the device; any change of an area wakes every hub.
+    change wakes the hub that registered the device; any change of an area wakes every hub. A device gone from the
+    registry, however it went, leaves the hub that registered it along with what that hub remembers of its area.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -75,6 +76,13 @@ class AreaSync:
     @callback
     def _device_changed(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
         data = event.data
+        if data["action"] == "remove":
+            for hub in self.hubs:
+                for device_id, registry_id in list(hub.device_ids.items()):
+                    if registry_id == data["device_id"]:
+                        del hub.device_ids[device_id]
+                        hub.areas.forget(device_id)
+            return
         if data["action"] != "update" or "area_id" not in data["changes"]:
             return
         for hub in self.hubs:

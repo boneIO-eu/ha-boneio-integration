@@ -109,10 +109,6 @@ def _remove_stale(hub: BoneIOHub, stale: list[er.RegistryEntry]) -> None:
             and not dr.async_entries_for_parent_device(devices, device.id)
         ):
             devices.async_remove_device(device.id)
-            for domain, identifier in device.identifiers:
-                if domain == DOMAIN:
-                    hub.device_ids.pop(identifier, None)
-                    hub.areas.forget(identifier)
 
 
 class StaleEntitiesRepairFlow(RepairsFlow):
