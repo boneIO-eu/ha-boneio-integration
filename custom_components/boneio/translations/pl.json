@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dodaj sterownik boneIO Black",
+        "description": "Wprowadź adres sterownika. Natywne API musi być włączone w panelu sterownika.",
+        "data": {
+          "host": "Adres",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Adres sterownika albo nazwa z jego certyfikatu, jeśli zainstalowano własny."
+        }
+      },
+      "code": {
+        "title": "Porównaj kod",
+        "description": "Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam."
+      },
+      "discovery_confirm": {
+        "title": "Dodać {name}?",
+        "description": "W sieci znaleziono sterownik boneIO Black o nazwie {name} (numer seryjny {serial}). Dodać go do Home Assistant?"
+      },
+      "credentials": {
+        "title": "Zaloguj się jako administrator",
+        "description": "Wprowadź nazwę użytkownika i hasło administratora sterownika. Posłużą jednorazowo do utworzenia klucza API i nie zostaną zapisane.",
+        "data": {
+          "username": "Nazwa użytkownika",
+          "password": "Hasło"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nie można połączyć się ze sterownikiem.",
+      "not_ready": "Sterownik dopiero się uruchomił. Spróbuj ponownie za minutę.",
+      "rate_limited": "Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.",
+      "not_enabled": "Natywne API jest wyłączone. Włącz je w panelu sterownika.",
+      "https_required": "Użyj portu HTTPS sterownika.",
+      "certificate": "Certyfikat sterownika nie przechodzi weryfikacji. Jeśli zainstalowano własny certyfikat, wprowadź jako adres nazwę z tego certyfikatu.",
+      "invalid_host": "To nie jest prawidłowy adres.",
+      "invalid_auth": "Nazwa użytkownika lub hasło zostały odrzucone.",
+      "not_admin": "To konto nie jest kontem administratora."
+    },
+    "abort": {
+      "already_configured": "Sterownik jest już skonfigurowany.",
+      "native_api_off": "Znaleziono sterownik, ale jego natywne API jest wyłączone. Włącz je w panelu sterownika.",
+      "https_required": "Sterownik ogłasza tylko port HTTP bez szyfrowania. Dodaj go, podając adres HTTPS.",
+      "invalid_discovery": "Ogłoszenie sterownika nie wskazuje, o który sterownik chodzi.",
+      "wrong_device": "Pod tym adresem odpowiedział inny sterownik. Utworzono na nim klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu tego sterownika w sekcji Ustawienia → Home Assistant.",
+      "certificate_by_address": "Certyfikat sterownika nie przechodzi weryfikacji dla adresu, pod którym go znaleziono, i nic do niego nie wysłano. Dodaj sterownik ręcznie, podając jako adres nazwę z jego certyfikatu.",
+      "untrusted": "Nie można zaufać sterownikowi i nic do niego nie wysłano.",
+      "unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację.",
+      "key_left_cannot_connect": "Nie można połączyć się przy użyciu nowego klucza API. Spróbuj ponownie później. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
+      "key_left_unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
+      "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant."
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Nie można połączyć się ze sterownikiem: {error}"
+    },
+    "invalid_auth": {
+      "message": "Sterownik odrzucił klucz API. Usuń ten wpis i dodaj sterownik ponownie."
+    },
+    "unsupported_version": {
+      "message": "{name} nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację."
+    },
+    "command_refused": {
+      "message": "Sterownik odrzucił polecenie: {code}"
+    },
+    "not_connected": {
+      "message": "Sterownik nie jest połączony. Spróbuj ponownie, gdy będzie dostępny."
+    }
+  },
+  "issues": {
+    "unsupported_version": {
+      "title": "{name} wymaga aktualizacji",
+      "description": "Sterownik boneIO Black {name} nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację, a następnie przeładuj wpis."
+    }
+  }
+}
