@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import aioboneio
 from homeassistant.const import CONF_HOST, CONF_PORT
@@ -36,31 +36,42 @@ def _parent_id(hub: BoneIOHub, device: aioboneio.Device) -> str | None:
     return hub.device_ids.get(hub.serial)
 
 
-def device_info(hub: BoneIOHub, device: aioboneio.Device) -> DeviceInfo | ChildDeviceInfo:
-    """What the registry needs to know of ``device``: a child device, or a plain one reached via its parent."""
+def _device_fields(hub: BoneIOHub, device: aioboneio.Device) -> tuple[dict[str, Any], bool]:
+    """The registry fields for ``device`` and whether it is a child device (a parent hangs on it by id)."""
     identifiers = {(DOMAIN, device.id)}
     parent_id = _parent_id(hub, device)
     if device.kind == KIND_CHILD and parent_id is not None:
-        child = ChildDeviceInfo(identifiers=identifiers, name=device.name, parent_device_id=parent_id)
+        fields: dict[str, Any] = {"identifiers": identifiers, "name": device.name, "parent_device_id": parent_id}
         if (area := hub.client.areas.get(device.area or "")) is not None:
-            child["suggested_area"] = area.name
-        return child
-    info = DeviceInfo(
-        identifiers=identifiers,
-        name=device.name,
-        manufacturer=device.manufacturer,
-        model=device.model,
-        sw_version=device.sw_version,
-        serial_number=device.serial,
-    )
+            fields["suggested_area"] = area.name
+        return fields, True
+    fields = {
+        "identifiers": identifiers,
+        "name": device.name,
+        "manufacturer": device.manufacturer,
+        "model": device.model,
+        "sw_version": device.sw_version,
+        "serial_number": device.serial,
+    }
     if device.kind == KIND_CONTROLLER:
-        info["manufacturer"] = device.manufacturer or "boneIO"
+        fields["manufacturer"] = device.manufacturer or "boneIO"
         data = hub.entry.data
-        info["configuration_url"] = str(
+        fields["configuration_url"] = str(
             URL.build(scheme="https", host=data[CONF_HOST].strip("[]"), port=data[CONF_PORT])
         )
     elif parent_id is not None:
-        info["via_device_id"] = parent_id
+        fields["via_device_id"] = parent_id
+    return fields, False
+
+
+def device_info(hub: BoneIOHub, device: aioboneio.Device) -> DeviceInfo | ChildDeviceInfo:
+    """What the registry needs to know of ``device``: a child device, or a plain one reached via its parent."""
+    fields, is_child = _device_fields(hub, device)
+    info: DeviceInfo | ChildDeviceInfo
+    if is_child:
+        info = ChildDeviceInfo(**fields)  # type: ignore[typeddict-item]  # keys are fixed in _device_fields
+    else:
+        info = DeviceInfo(**fields)  # type: ignore[typeddict-item]
     return info
 
 
@@ -94,12 +105,12 @@ def _register(hub: BoneIOHub, device: aioboneio.Device) -> dr.AnyDeviceEntry:
         registry.async_get_device_by_identifier(identifier, entry_id) is None
         and registry.async_get_child_device_by_identifier(identifier, entry_id) is None
     )
-    info = device_info(hub, device)
+    fields, is_child = _device_fields(hub, device)
     registered: dr.AnyDeviceEntry
-    if "parent_device_id" in info:
-        registered = registry.async_get_or_create_child(config_entry_id=entry_id, **info)
+    if is_child:
+        registered = registry.async_get_or_create_child(config_entry_id=entry_id, **fields)
     else:
-        registered = registry.async_get_or_create(config_entry_id=entry_id, **info)
+        registered = registry.async_get_or_create(config_entry_id=entry_id, **fields)
     hub.device_ids[device.id] = registered.id
     # An area not announced yet is neither written nor seen, so it is written once it is announced.
     if _area_known(hub, device):
