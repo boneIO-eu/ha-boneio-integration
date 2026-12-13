@@ -16,7 +16,7 @@
         "title": "Porównaj kod",
         "description": "Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam.",
         "data": {
-          "codes_match": "The panel shows exactly this code"
+          "codes_match": "Panel pokazuje dokładnie ten kod"
         }
       },
       "discovery_confirm": {
@@ -32,43 +32,43 @@
         }
       },
       "reauth_confirm": {
-        "title": "Re-authenticate {name}",
-        "description": "The controller's pairing details could not be fetched from its address. Submit to try again."
+        "title": "Uwierzytelnij ponownie {name}",
+        "description": "Nie udało się pobrać danych parowania sterownika spod jego adresu. Zatwierdź, aby spróbować ponownie."
       },
       "reauth_code": {
-        "title": "The controller's authority changed",
-        "description": "{name} no longer vouches for itself with the certificate authority Home Assistant knows. Its code was:\n\n**{old_code}**\n\nThe controller now offers a new authority, whose code is:\n\n**{new_code}**\n\nThe controller makes a new authority when its host name changes or its system is installed afresh. Continue only if the controller's panel shows exactly the new code under Settings → Home Assistant; otherwise something else may answer at its address.",
+        "title": "Urząd certyfikacji sterownika się zmienił",
+        "description": "{name} nie potwierdza już swojej tożsamości certyfikatem urzędu certyfikacji, który zna Home Assistant. Jego kod to:\n\n**{old_code}**\n\nSterownik oferuje teraz nowy urząd certyfikacji, którego kod to:\n\n**{new_code}**\n\nSterownik tworzy nowy urząd certyfikacji, gdy zmienia się jego nazwa hosta albo system zostanie zainstalowany od nowa. Kontynuuj tylko wtedy, gdy panel sterownika pokazuje dokładnie nowy kod w sekcji Ustawienia → Home Assistant; w przeciwnym razie pod tym adresem może odpowiadać coś innego.",
         "data": {
-          "codes_match": "The codes match"
+          "codes_match": "Kody są takie same"
         }
       },
       "reauth_code_new_only": {
-        "title": "The controller's certificate changed",
-        "description": "{name} no longer serves the certificate its owner installed, and now vouches for itself with its own certificate authority. The controller shows this code in its panel under Settings → Home Assistant:\n\n**{new_code}**\n\nContinue only if the code in the panel is exactly the same.",
+        "title": "Certyfikat sterownika się zmienił",
+        "description": "{name} nie używa już certyfikatu zainstalowanego przez właściciela i potwierdza swoją tożsamość własnym urzędem certyfikacji. Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{new_code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam.",
         "data": {
-          "codes_match": "The panel shows exactly this code"
+          "codes_match": "Panel pokazuje dokładnie ten kod"
         }
       },
       "reauth_code_old_only": {
-        "title": "The controller's certificate changed",
-        "description": "{name} no longer vouches for itself with its own certificate authority (code **{old_code}**), and now serves a certificate checked against the system's authorities, as when its owner installs one. Continue only if you know such a certificate was installed on the controller.",
+        "title": "Certyfikat sterownika się zmienił",
+        "description": "{name} nie potwierdza już swojej tożsamości własnym urzędem certyfikacji (kod **{old_code}**), tylko okazuje certyfikat sprawdzany względem systemowych urzędów certyfikacji, tak jak po zainstalowaniu własnego certyfikatu przez właściciela. Kontynuuj tylko wtedy, gdy wiesz, że taki certyfikat zainstalowano na sterowniku.",
         "data": {
-          "codes_match": "I know a certificate was installed on the controller"
+          "codes_match": "Wiem, że certyfikat zainstalowano na sterowniku"
         }
       },
       "reauth_credentials": {
-        "title": "Sign in to {name} again",
-        "description": "Enter the user name and password of an administrator of the controller. They are used once to make a new key and are not stored.",
+        "title": "Zaloguj się ponownie do {name}",
+        "description": "Wprowadź nazwę użytkownika i hasło administratora sterownika. Posłużą jednorazowo do utworzenia nowego klucza API i nie zostaną zapisane.",
         "data": {
-          "username": "User name",
-          "password": "Password"
+          "username": "Nazwa użytkownika",
+          "password": "Hasło"
         }
       },
       "reconfigure": {
-        "title": "Change the controller's address",
-        "description": "Enter the new address of the controller. It must be the same controller, reached with the key Home Assistant already has.",
+        "title": "Zmień adres sterownika",
+        "description": "Wprowadź nowy adres sterownika. Musi to być ten sam sterownik, osiągany kluczem API, który Home Assistant już ma.",
         "data": {
-          "host": "Host",
+          "host": "Adres",
           "port": "Port"
         }
       }
@@ -80,13 +80,13 @@
       "not_enabled": "Natywne API jest wyłączone. Włącz je w panelu sterownika.",
       "https_required": "Użyj portu HTTPS sterownika.",
       "certificate": "Certyfikat sterownika nie przechodzi weryfikacji. Jeśli zainstalowano własny certyfikat, wprowadź jako adres nazwę z tego certyfikatu.",
-      "reauth_certificate": "The controller's certificate does not check, and nothing was sent to it. If the controller has just started after a power cut, try again in a few minutes; if the owner installed a certificate, it must be valid for the controller's address.",
+      "reauth_certificate": "Certyfikat sterownika nie przechodzi weryfikacji i nic do niego nie wysłano. Jeśli sterownik dopiero się uruchomił po zaniku zasilania, spróbuj ponownie za kilka minut; jeśli właściciel zainstalował certyfikat, musi być on ważny dla adresu sterownika.",
       "invalid_host": "To nie jest prawidłowy adres.",
       "invalid_auth": "Nazwa użytkownika lub hasło zostały odrzucone.",
       "not_admin": "To konto nie jest kontem administratora.",
-      "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks.",
-      "authority_differs": "This is another controller, or its certificate changed. Use re-authentication instead.",
-      "invalid_auth_reconfigure": "The controller refused the key Home Assistant has. Use re-authentication instead."
+      "codes_not_confirmed": "Nic nie wysłano do sterownika. Zaznacz pole dopiero po sprawdzeniu tego, o co prosi ten krok.",
+      "authority_differs": "To inny sterownik albo jego certyfikat się zmienił. Użyj ponownego uwierzytelnienia.",
+      "invalid_auth_reconfigure": "Sterownik odrzucił klucz API, który ma Home Assistant. Użyj ponownego uwierzytelnienia."
     },
     "abort": {
       "already_configured": "Sterownik jest już skonfigurowany.",
@@ -100,9 +100,9 @@
       "key_left_cannot_connect": "Nie można połączyć się przy użyciu nowego klucza API. Spróbuj ponownie później. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "key_left_unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
-      "reauth_successful": "Re-authenticated. The controller is connected with a new key.",
-      "reconfigure_successful": "The controller's address was changed.",
-      "reconfigure_wrong_device": "A different controller answered at this address. Nothing was changed."
+      "reauth_successful": "Uwierzytelniono ponownie. Sterownik jest połączony przy użyciu nowego klucza API.",
+      "reconfigure_successful": "Adres sterownika został zmieniony.",
+      "reconfigure_wrong_device": "Pod tym adresem odpowiedział inny sterownik. Nic nie zmieniono."
     }
   },
   "exceptions": {
@@ -110,10 +110,10 @@
       "message": "Nie można połączyć się ze sterownikiem: {error}"
     },
     "invalid_auth": {
-      "message": "The controller refused the key. Re-authenticate to make a new one."
+      "message": "Sterownik odrzucił klucz API. Uwierzytelnij ponownie, aby utworzyć nowy."
     },
     "authority_changed": {
-      "message": "The controller's certificate authority changed. Re-authenticate to compare the old and the new code."
+      "message": "Urząd certyfikacji sterownika się zmienił. Uwierzytelnij ponownie, aby porównać stary i nowy kod."
     },
     "unsupported_version": {
       "message": "{name} nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację."
@@ -131,28 +131,28 @@
       "description": "Sterownik boneIO Black {name} nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację, a następnie przeładuj wpis."
     },
     "api_refused": {
-      "title": "{name} refuses the native API",
-      "description": "The boneIO Black controller {name} refuses the native API (reason: {code}). Turn the native API on in the controller's panel."
+      "title": "{name} odrzuca natywne API",
+      "description": "Sterownik boneIO Black {name} odrzuca natywne API (powód: {code}). Włącz natywne API w panelu sterownika."
     },
     "api_https_required": {
-      "title": "{name} needs its HTTPS port",
-      "description": "The boneIO Black controller {name} refuses the connection (reason: {code}). Change its address to the controller's HTTPS port."
+      "title": "{name} wymaga portu HTTPS",
+      "description": "Sterownik boneIO Black {name} odrzuca połączenie (powód: {code}). Zmień jego adres na port HTTPS sterownika."
     },
     "stale_entities": {
-      "title": "{name} no longer has {count} entities",
+      "title": "{name} nie ma już {count} encji",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Remove the entities {name} no longer has",
-            "description": "The boneIO Black controller {name} no longer reports these entities:\n\n{names}\n\nRemoving them also deletes their history. If the controller's configuration is incomplete, for example after a failed restore, fix it first, so that entities it has only not loaded yet are not removed."
+            "title": "Usuń encje, których {name} już nie ma",
+            "description": "Sterownik boneIO Black {name} nie zgłasza już tych encji:\n\n{names}\n\nUsunięcie ich kasuje także ich historię. Jeśli konfiguracja sterownika jest niekompletna, na przykład po nieudanym przywracaniu, najpierw ją napraw, aby nie usunąć encji, które sterownik tylko jeszcze nie załadował."
           },
           "confirm_more": {
-            "title": "Remove the entities {name} no longer has",
-            "description": "The boneIO Black controller {name} no longer reports these entities:\n\n{names}\n\nand {more} more. Removing them also deletes their history. If the controller's configuration is incomplete, for example after a failed restore, fix it first, so that entities it has only not loaded yet are not removed."
+            "title": "Usuń encje, których {name} już nie ma",
+            "description": "Sterownik boneIO Black {name} nie zgłasza już tych encji:\n\n{names}\n\noraz {more} kolejnych. Usunięcie ich kasuje także ich historię. Jeśli konfiguracja sterownika jest niekompletna, na przykład po nieudanym przywracaniu, najpierw ją napraw, aby nie usunąć encji, które sterownik tylko jeszcze nie załadował."
           }
         },
         "abort": {
-          "not_ready": "The controller is not connected and ready, so nothing was removed. Try again once it is."
+          "not_ready": "Sterownik nie jest połączony i gotowy, więc nic nie usunięto. Spróbuj ponownie, gdy będzie."
         }
       }
     }
@@ -160,12 +160,12 @@
   "options": {
     "step": {
       "init": {
-        "title": "Areas",
+        "title": "Obszary",
         "data": {
-          "sync_areas": "Send device areas to the controller"
+          "sync_areas": "Wysyłaj obszary urządzeń do sterownika"
         },
         "data_description": {
-          "sync_areas": "When a device of the controller's own outputs, groups, covers or inputs is moved to another area in Home Assistant, the controller moves it too. Taking an input's device out of its area changes Home Assistant only. Areas changed on the controller still reach Home Assistant."
+          "sync_areas": "Gdy urządzenie własnych wyjść, grup, rolet lub wejść sterownika zostanie w Home Assistant przeniesione do innego obszaru, sterownik przenosi je także u siebie. Usunięcie urządzenia wejścia z obszaru zmienia tylko Home Assistant. Obszary zmienione na sterowniku nadal trafiają do Home Assistant."
         }
       }
     }
