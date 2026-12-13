@@ -27,13 +27,23 @@ from aioboneio import (
     fetch_pairing,
 )
 from aiohttp import ClientSession
-from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult, FlowType
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_ZEROCONF,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    FlowType,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.util.ssl import get_default_context
 
+from .areas import CONF_SYNC_AREAS
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DEFAULT_PORT, DOMAIN
 from .hub import same_authority
 
@@ -71,6 +81,11 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
     """
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> BoneIOOptionsFlow:
+        return BoneIOOptionsFlow()
 
     def __init__(self) -> None:
         self._offer: PairingOffer | None = None
@@ -396,3 +411,14 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+
+class BoneIOOptionsFlow(OptionsFlow):
+    """Whether device areas set in Home Assistant go to the controller; read at each change, so nothing reloads."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_SYNC_AREAS, True)
+        schema = probatio.Schema({probatio.Required(CONF_SYNC_AREAS, default=current): bool})
+        return self.async_show_form(step_id="init", data_schema=schema)

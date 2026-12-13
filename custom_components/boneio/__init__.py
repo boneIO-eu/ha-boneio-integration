@@ -12,6 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.util.ssl import get_default_context
 
+from .areas import async_get_area_sync
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
 from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, api_refused_issue_id, unsupported_version_issue_id
@@ -51,7 +52,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
         port=data[CONF_PORT],
         on_new_key=store_key,
     )
-    hub = BoneIOHub(hass, entry, client)
+    area_sync = async_get_area_sync(hass)
+    hub = BoneIOHub(hass, entry, client, area_sync)
+    area_sync.add_hub(hub)
+    # Also run when the setup fails from here on.
+    entry.async_on_unload(lambda: area_sync.remove_hub(hub))
     await hub.async_start()
     entry.runtime_data = hub
 

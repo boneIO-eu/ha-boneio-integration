@@ -87,13 +87,17 @@ def _area_id(hub: BoneIOHub, device: aioboneio.Device) -> str | None:
 
 
 def _write_area(hub: BoneIOHub, device: aioboneio.Device, registered: dr.AnyDeviceEntry) -> None:
-    """Set the registered device's area to the controller's; none clears it (a child then follows its parent)."""
+    """Set the registered device's area to the controller's; none clears it (a child then follows its parent).
+
+    The write is the hub's own, so it is not sent back to the controller.
+    """
     registry = dr.async_get(hub.hass)
-    area_id = _area_id(hub, device)
-    if isinstance(registered, dr.ChildDeviceEntry):
-        registry.async_update_child_device(registered.id, area_id=area_id)
-    else:
-        registry.async_update_device(registered.id, area_id=area_id)
+    with hub.area_sync.own_write(hub):
+        area_id = _area_id(hub, device)
+        if isinstance(registered, dr.ChildDeviceEntry):
+            registry.async_update_child_device(registered.id, area_id=area_id)
+        else:
+            registry.async_update_device(registered.id, area_id=area_id)
 
 
 def _register(hub: BoneIOHub, device: aioboneio.Device) -> dr.AnyDeviceEntry:
@@ -149,9 +153,15 @@ def async_register_devices(hub: BoneIOHub) -> None:
 def async_device_updated(hub: BoneIOHub, device: aioboneio.Device) -> None:
     """Take a device the controller changed: its name and details always, its area only when it moved.
 
-    A move into an area not announced yet waits for that area.
+    A move into an area not announced yet waits for that area. While an area set in Home Assistant is on its way to
+    the controller for the device, the controller's area is only noted.
     """
-    moved = device.id in hub.device_ids and device.area != hub.seen_areas.get(device.id) and _area_known(hub, device)
+    moved = (
+        device.id in hub.device_ids
+        and device.area != hub.seen_areas.get(device.id)
+        and _area_known(hub, device)
+        and not hub.sending_area(device.id)
+    )
     try:
         registered = _register(hub, device)
         if moved:

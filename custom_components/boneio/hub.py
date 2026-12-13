@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from base64 import b64decode
 from collections.abc import Callable, Mapping
@@ -13,6 +14,7 @@ from aioboneio import (
     BoneIOError,
     CertificateError,
     Client,
+    CommandError,
     Connected,
     DeviceUpdated,
     Disconnected,
@@ -39,10 +41,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.ssl import get_default_context
 
+from .areas import CONF_SYNC_AREAS
 from .const import CONF_CA, CONF_TRUST, DOMAIN
 from .devices import async_areas_changed, async_device_updated, async_register_devices, async_remove_empty_child
 
 if TYPE_CHECKING:
+    from .areas import AreaSync
     from .entity import BoneIOEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -74,12 +78,17 @@ class BoneIOHub:
     entity already handed over). An entity that is just missing from a snapshot, or moved to a platform this
     integration lacks, loses its object and keeps its entry, so it comes back with the same entry when the
     controller reports it again.
+
+    Areas set in Home Assistant go to the controller one request at a time, and of the areas asked for a device only
+    the last counts. While one is on its way, what the controller reports of that device's area is noted but not
+    written to the registry, so neither an echo nor an older area undoes the newer one.
     """
 
-    def __init__(self, hass: HomeAssistant, entry: BoneIOConfigEntry, client: Client) -> None:
+    def __init__(self, hass: HomeAssistant, entry: BoneIOConfigEntry, client: Client, area_sync: AreaSync) -> None:
         self.hass = hass
         self.entry = entry
         self.client = client
+        self.area_sync = area_sync
         # The controller's effective serial, from its hello once started.
         self.serial = ""
         self.objects: dict[str, BoneIOEntity] = {}
@@ -90,6 +99,10 @@ class BoneIOHub:
         # Controller device id to device registry id, and the area each device last had on the controller.
         self.device_ids: dict[str, str] = {}
         self.seen_areas: dict[str, str | None] = {}
+        # Area names to send by controller device id, the device whose area is being sent, and the task sending them.
+        self._areas_to_send: dict[str, str | None] = {}
+        self._sending_area: str | None = None
+        self._area_sender: asyncio.Task[None] | None = None
         # By platform: creates the objects of that platform's entities that have none yet.
         self._adders: dict[str, Callable[[], None]] = {}
         # Platforms already reported as unsupported.
@@ -231,6 +244,56 @@ class BoneIOHub:
             self._reported.add(platform)
             _LOGGER.debug("Skipping %d %s entities: the platform is not supported", count, platform)
 
+    @property
+    def sync_areas(self) -> bool:
+        """Whether areas set in Home Assistant for this entry's devices go to the controller."""
+        return bool(self.entry.options.get(CONF_SYNC_AREAS, True))
+
+    def registry_device(self, registry_id: str) -> aioboneio.Device | None:
+        """The controller's device registered under ``registry_id`` by this entry."""
+        for device_id, known in self.device_ids.items():
+            if known == registry_id:
+                return self.client.devices.get(device_id)
+        return None
+
+    def sending_area(self, device_id: str) -> bool:
+        """Whether an area for ``device_id`` is waiting to be sent or being sent."""
+        return device_id == self._sending_area or device_id in self._areas_to_send
+
+    @callback
+    def async_push_area(self, device_id: str, name: str | None) -> None:
+        """Send the area named ``name`` (none for ``None``) for ``device_id``, replacing one still waiting."""
+        self._areas_to_send[device_id] = name
+        self._send_areas()
+
+    def _send_areas(self) -> None:
+        if self._areas_to_send and (self._area_sender is None or self._area_sender.done()):
+            self._area_sender = self.entry.async_create_background_task(
+                self.hass, self._async_send_areas(), f"{DOMAIN} areas of {self.entry.entry_id}"
+            )
+
+    async def _async_send_areas(self) -> None:
+        """Send the waiting areas in turn; on a lost connection they wait for the next snapshot.
+
+        With the entry's option off, the waiting areas are dropped instead.
+        """
+        while self._areas_to_send:
+            if not self.sync_areas:
+                self._areas_to_send.clear()
+                return
+            device_id = next(iter(self._areas_to_send))
+            name = self._areas_to_send.pop(device_id)
+            self._sending_area = device_id
+            try:
+                await self.client.set_area(device_id, name)
+            except CommandError as err:
+                _LOGGER.debug("The controller did not put %s in an area: %s", device_id, err.code)
+            except BoneIOError:
+                self._areas_to_send.setdefault(device_id, name)
+                return
+            finally:
+                self._sending_area = None
+
     def handed_object(self, entity_id: str) -> BoneIOEntity | None:
         """The object that stands for ``entity_id`` in Home Assistant, added or not."""
         handed = self.handed.get(entity_id)
@@ -264,6 +327,7 @@ class BoneIOHub:
         if isinstance(message, SnapshotLoaded):
             async_register_devices(self)
             self._drop_missing()
+            self._send_areas()
         if isinstance(message, Connected):
             ir.async_delete_issue(self.hass, DOMAIN, api_refused_issue_id(self.entry))
         elif isinstance(message, Disconnected) and isinstance(message.error, Forbidden):

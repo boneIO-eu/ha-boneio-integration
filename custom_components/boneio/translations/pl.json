@@ -138,5 +138,18 @@
       "title": "{name} needs its HTTPS port",
       "description": "The boneIO Black controller {name} refuses the connection (reason: {code}). Change its address to the controller's HTTPS port."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Areas",
+        "data": {
+          "sync_areas": "Send device areas to the controller"
+        },
+        "data_description": {
+          "sync_areas": "When a device of the controller's own outputs, groups, covers or inputs is moved to another area in Home Assistant, the controller moves it too. Areas changed on the controller still reach Home Assistant."
+        }
+      }
+    }
   }
 }

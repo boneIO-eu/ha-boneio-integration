@@ -71,6 +71,9 @@ class FakeClient:
         self.connected = False
         self.ready = False
         self.commands: list[tuple[str, str, dict[str, Any]]] = []
+        # Every area request, as (request, *arguments), also one that raised ``call_error``.
+        self.calls: list[tuple[Any, ...]] = []
+        self.call_error: BoneIOError | None = None
         self.start_error: BoneIOError | None = None
         self.stops = 0
         # What the integration constructed the client with.
@@ -127,6 +130,11 @@ class FakeClient:
 
     async def command(self, entity_id: str, command: str, args: dict[str, Any] | None = None) -> None:
         self.commands.append((entity_id, command, dict(args or {})))
+
+    async def set_area(self, device_id: str, area_name: str | None) -> None:
+        self.calls.append(("set_area", device_id, area_name))
+        if self.call_error is not None:
+            raise self.call_error
 
 
 def _refill[T: (Area, Device, Entity)](items: dict[str, T], new: list[T]) -> None:
