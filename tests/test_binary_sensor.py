@@ -30,3 +30,9 @@ async def test_states(hass: HomeAssistant, setup_integration: SetupIntegration) 
     assert get(hass, MOTION).state == STATE_UNKNOWN
     fake.push(StateChanged(entity=replace(fake.entities[DOOR], state={"on": False})))
     assert get(hass, DOOR).state == STATE_OFF
+
+
+async def test_non_boolean_reads_unknown(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    _, fake = await setup_integration()
+    fake.push(StateChanged(entity=replace(fake.entities[DOOR], state={"on": "yes"})))
+    assert get(hass, DOOR).state == STATE_UNKNOWN

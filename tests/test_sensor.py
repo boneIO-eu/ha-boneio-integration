@@ -68,3 +68,34 @@ async def test_timestamp_sensor(hass: HomeAssistant, setup_integration: SetupInt
     for bad in ("yesterday", "2026-12-01T10:00:00", 5):
         fake.push(StateChanged(entity=replace(fake.entities[BOOT], state={"value": bad})))
         assert get(hass, BOOT).state == STATE_UNKNOWN
+
+
+async def test_uptime_sensor(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    """Uptime is a point in time to Home Assistant, as a timestamp is."""
+    _, fake = await setup_integration()
+    for value in (5, "5 days", "2026-12-01T10:00:00"):
+        fake.push(StateChanged(entity=replace(fake.entities[BOOT], device_class="uptime", state={"value": value})))
+        assert get(hass, BOOT).state == STATE_UNKNOWN
+    fake.push(
+        StateChanged(
+            entity=replace(fake.entities[BOOT], device_class="uptime", state={"value": "2026-12-01T10:00:00+00:00"})
+        )
+    )
+    assert get(hass, BOOT).state == "2026-12-01T10:00:00+00:00"
+
+
+async def test_angle_state_class_needs_degrees(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    _, fake = await setup_integration()
+    angle = replace(fake.entities[CPU], state_class="measurement_angle", unit="deg", state={"value": 90})
+    fake.push(StateChanged(entity=angle))
+    state = get(hass, CPU)
+    assert state.state == "90"
+    assert "state_class" not in state.attributes
+    fake.push(StateChanged(entity=replace(angle, unit="°")))
+    assert get(hass, CPU).attributes["state_class"] == "measurement_angle"
+
+
+async def test_huge_number_reads_unknown(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    _, fake = await setup_integration()
+    fake.push(StateChanged(entity=replace(fake.entities[CPU], state={"value": 10**400})))
+    assert get(hass, CPU).state == STATE_UNKNOWN

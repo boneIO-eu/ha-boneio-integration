@@ -28,4 +28,5 @@ class BoneIOBinarySensor(BoneIOEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        return (self.data.state or {}).get("on")
+        value = (self.data.state or {}).get("on")
+        return value if isinstance(value, bool) else None

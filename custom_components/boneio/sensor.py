@@ -7,7 +7,12 @@ from math import isfinite
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.components.sensor.const import NON_NUMERIC_DEVICE_CLASSES, SensorDeviceClass, SensorStateClass
+from homeassistant.components.sensor.const import (
+    NON_NUMERIC_DEVICE_CLASSES,
+    STATE_CLASS_UNITS,
+    SensorDeviceClass,
+    SensorStateClass,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -33,7 +38,10 @@ class BoneIOSensor(BoneIOEntity, SensorEntity):
 
     @property
     def state_class(self) -> SensorStateClass | None:
-        return enum_or_none(SensorStateClass, self.data.state_class)
+        """The state class, unless Home Assistant limits it to units this sensor's is not among."""
+        state_class = enum_or_none(SensorStateClass, self.data.state_class)
+        units = STATE_CLASS_UNITS.get(state_class) if state_class else None
+        return None if units is not None and self.native_unit_of_measurement not in units else state_class
 
     @property
     def native_unit_of_measurement(self) -> str | None:
@@ -46,7 +54,7 @@ class BoneIOSensor(BoneIOEntity, SensorEntity):
         device_class = self.device_class
         if value is None or isinstance(value, bool):
             return None
-        if device_class in (SensorDeviceClass.TIMESTAMP, SensorDeviceClass.DATE):
+        if device_class in (SensorDeviceClass.TIMESTAMP, SensorDeviceClass.UPTIME, SensorDeviceClass.DATE):
             return _parse_time(value, device_class)
         if device_class in NON_NUMERIC_DEVICE_CLASSES:
             return value
@@ -60,7 +68,7 @@ class BoneIOSensor(BoneIOEntity, SensorEntity):
                 value = float(value)
             except ValueError:
                 return None
-        return value if isinstance(value, int | float) and isfinite(value) else None
+        return value if isinstance(value, int | float) and _is_finite(value) else None
 
 
 def _parse_time(value: Any, device_class: SensorDeviceClass) -> datetime | date | None:
@@ -71,3 +79,10 @@ def _parse_time(value: Any, device_class: SensorDeviceClass) -> datetime | date 
         return dt_util.parse_date(value)
     parsed = dt_util.parse_datetime(value)
     return parsed if parsed is not None and parsed.tzinfo is not None else None
+
+
+def _is_finite(value: float) -> bool:
+    try:
+        return isfinite(value)
+    except OverflowError:
+        return False
