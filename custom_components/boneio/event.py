@@ -45,8 +45,6 @@ class BoneIOEvent(BoneIOEntity, EventEntity):
         if event_type not in self.event_types:
             _LOGGER.debug("Ignoring the event %s of %s: not one of its types", event_type, self._description.id)
             return False
-        if context is not None:
-            self.async_set_context(context)
         self._trigger_event(event_type, dict(attributes))
-        self.async_write_ha_state()
+        self.async_write_ha_state_with(context)
         return True

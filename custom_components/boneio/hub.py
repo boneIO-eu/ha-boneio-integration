@@ -32,7 +32,7 @@ from aioboneio import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -282,9 +282,7 @@ class BoneIOHub:
     def _handle(self, message: Message) -> None:
         if isinstance(message, StateChanged):
             if (changed := self.objects.get(message.entity.id)) is not None:
-                if (context := self.causes.for_state(message.cause)) is not None:
-                    changed.async_set_context(context)
-                self._write(changed)
+                self._write(changed, self.causes.for_state(message.cause))
             return
         if isinstance(message, EventFired):
             # The press's context comes first, also with no entity to fire, so the states it caused share one.
@@ -432,9 +430,10 @@ class BoneIOHub:
             self.hass.async_create_task(entity.async_remove())
 
     @staticmethod
-    def _write(entity: BoneIOEntity) -> None:
-        """Write ``entity``'s state; a description Home Assistant cannot take spoils only that entity."""
+    def _write(entity: BoneIOEntity, context: Context | None = None) -> None:
+        """Write ``entity``'s state, under ``context`` if given; a description Home Assistant cannot take spoils only
+        that entity."""
         try:
-            entity.async_write_ha_state()
+            entity.async_write_ha_state_with(context)
         except Exception:
             _LOGGER.exception("Cannot write the state of %s", entity.entity_id)

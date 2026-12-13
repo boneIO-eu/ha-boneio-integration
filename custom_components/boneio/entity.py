@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import aioboneio
 from aioboneio import BoneIOError, CommandError
 from homeassistant.const import EntityCategory
+from homeassistant.core import Context, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.entity import Entity
@@ -103,6 +104,20 @@ class BoneIOEntity(Entity):
         if device is None:
             return DeviceInfo(identifiers={(DOMAIN, self.hub.serial)})
         return device_info(self.hub, device)
+
+    @callback
+    def async_write_ha_state_with(self, context: Context | None) -> None:
+        """Write the state under ``context``, if given, for this write only: later writes keep the context before."""
+        if context is None:
+            self.async_write_ha_state()
+            return
+        # A cause's context belongs to one write; Home Assistant has no public way to set one for a single write.
+        kept = self._context, self._context_set
+        self.async_set_context(context)
+        try:
+            self.async_write_ha_state()
+        finally:
+            self._context, self._context_set = kept
 
     async def async_added_to_hass(self) -> None:
         entity_id = self._description.id
