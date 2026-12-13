@@ -1,7 +1,8 @@
 {
   "type": "snapshot",
   "areas": [
-    {"id": "salon", "name": "Salon"}
+    {"id": "salon", "name": "Salon"},
+    {"id": "garage", "name": "Garage"}
   ],
   "devices": [
     {
@@ -95,6 +96,18 @@
       "commands": ["turn_on", "turn_off", "toggle"],
       "device_class": "outlet",
       "state": {"on": true},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_outputout1_backlight",
+      "platform": "switch",
+      "device": "blk_test01_output_out1",
+      "name": "Backlight",
+      "source": "output",
+      "dynamic": false,
+      "area": "salon",
+      "commands": ["turn_on", "turn_off"],
+      "state": {"on": false},
       "available": true
     },
     {

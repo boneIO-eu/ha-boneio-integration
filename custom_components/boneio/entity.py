@@ -10,11 +10,12 @@ import aioboneio
 from aioboneio import BoneIOError, CommandError
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
+from .devices import device_info
 
 if TYPE_CHECKING:
     from .hub import BoneIOConfigEntry, BoneIOHub
@@ -84,13 +85,13 @@ class BoneIOEntity(Entity):
         return dict(attributes) if isinstance(attributes, dict) else None
 
     @property
-    def device_info(self) -> DeviceInfo:
-        hello = self.hub.client.hello
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.hub.serial)},
-            name=hello.name if hello is not None else None,
-            manufacturer="boneIO",
-        )
+    def device_info(self) -> DeviceInfo | ChildDeviceInfo:
+        devices = self.hub.client.devices
+        # An entity whose device is not in the picture goes on the controller.
+        device = devices.get(self.data.device) or devices.get(self.hub.serial)
+        if device is None:
+            return DeviceInfo(identifiers={(DOMAIN, self.hub.serial)})
+        return device_info(self.hub, device)
 
     async def async_added_to_hass(self) -> None:
         self.hub.objects[self._description.id] = self

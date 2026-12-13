@@ -11,6 +11,7 @@ from aioboneio import (
     BoneIOError,
     Client,
     Connected,
+    DeviceUpdated,
     Disconnected,
     InvalidAuth,
     Message,
@@ -25,6 +26,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
+from .devices import async_device_updated, async_register_devices
 
 if TYPE_CHECKING:
     from .entity import BoneIOEntity
@@ -32,6 +34,10 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 type BoneIOConfigEntry = ConfigEntry[BoneIOHub]
+
+
+def unsupported_version_issue_id(entry: ConfigEntry) -> str:
+    return f"unsupported_version_{entry.entry_id}"
 
 
 class BoneIOHub:
@@ -47,13 +53,16 @@ class BoneIOHub:
         # The controller's effective serial, from its hello once started.
         self.serial = ""
         self.objects: dict[str, BoneIOEntity] = {}
+        # Controller device id to device registry id, and the area each device last had on the controller.
+        self.device_ids: dict[str, str] = {}
+        self.seen_areas: dict[str, str | None] = {}
         # One per platform: creates the objects of that platform's entities that have none yet.
         self._adders: list[Callable[[], None]] = []
         self._unlisten: Callable[[], None] | None = None
 
     @property
     def _issue_id(self) -> str:
-        return f"unsupported_version_{self.entry.entry_id}"
+        return unsupported_version_issue_id(self.entry)
 
     async def async_start(self) -> None:
         """Connect and load the controller's picture, then follow it.
@@ -128,6 +137,11 @@ class BoneIOHub:
             if (changed := self.objects.get(message.entity.id)) is not None:
                 self._write(changed)
             return
+        if isinstance(message, DeviceUpdated):
+            async_device_updated(self, message.device)
+            return
+        if isinstance(message, SnapshotLoaded):
+            async_register_devices(self)
         if isinstance(message, Connected | SnapshotLoaded | Disconnected):
             for entity in list(self.objects.values()):
                 self._write(entity)

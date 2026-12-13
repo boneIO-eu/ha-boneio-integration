@@ -7,11 +7,14 @@ from base64 import b64decode
 from aioboneio import Client, Key, pinned_context
 from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.util.ssl import get_default_context
 
-from .const import CONF_CA, CONF_KEY, CONF_TRUST
-from .hub import BoneIOConfigEntry, BoneIOHub
+from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
+from .devices import async_register_devices
+from .hub import BoneIOConfigEntry, BoneIOHub, unsupported_version_issue_id
 
 PLATFORMS = [Platform.SWITCH]
 
@@ -41,7 +44,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
         await hub.async_stop()
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, stop))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        async_register_devices(hub)
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        await hub.async_stop()
+        raise
     return True
 
 
@@ -50,3 +58,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> b
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.async_stop()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> None:
+    """Drop the repair issue the entry may have raised."""
+    ir.async_delete_issue(hass, DOMAIN, unsupported_version_issue_id(entry))
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: BoneIOConfigEntry, device: DeviceEntry) -> bool:
+    """Let the user delete a device only once the controller no longer reports it."""
+    devices = entry.runtime_data.client.devices
+    return not any(domain == DOMAIN and identifier in devices for domain, identifier in device.identifiers)

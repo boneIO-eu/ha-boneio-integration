@@ -1,6 +1,7 @@
 """Setting up, running and unloading an entry."""
 
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 from aioboneio import CannotConnect, Disconnected, InvalidAuth, Key, UnsupportedVersion
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
@@ -122,3 +123,21 @@ async def test_unknown_platform_and_kind_do_not_break_setup(
         switch = entity_id(hass, "switch", unique_id)
         assert switch is not None and hass.states.get(switch) is not None
     assert entity_id(hass, "siren", "boneio_blk_test01_sirensiren1") is None
+
+
+async def test_failed_platform_setup_stops_the_client(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    with patch.object(hass.config_entries, "async_forward_entry_setups", side_effect=RuntimeError("boom")):
+        entry, fake = await setup_integration()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert fake.stops == 1
+
+
+async def test_removed_entry_takes_its_issue_along(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    fake.start_error = UnsupportedVersion(2, 2)
+    await hass.config_entries.async_reload(entry.entry_id)
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue(DOMAIN, f"unsupported_version_{entry.entry_id}") is not None
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert registry.async_get_issue(DOMAIN, f"unsupported_version_{entry.entry_id}") is None
