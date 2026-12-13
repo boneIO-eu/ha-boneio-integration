@@ -65,10 +65,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bool:
-    """Unload the platforms, then end the connection."""
-    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        await entry.runtime_data.async_stop()
-    return unloaded
+    """End the connection, then unload the platforms, so nothing new reaches a platform being reset."""
+    await entry.runtime_data.async_stop()
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> None:
@@ -78,5 +77,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> N
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: BoneIOConfigEntry, device: DeviceEntry) -> bool:
     """Let the user delete a device only once the controller no longer reports it."""
+    if not hasattr(entry, "runtime_data"):
+        # The entry failed to set up, so there is no controller picture to hold a device against.
+        return True
     devices = entry.runtime_data.client.devices
     return not any(domain == DOMAIN and identifier in devices for domain, identifier in device.identifiers)

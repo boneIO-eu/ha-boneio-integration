@@ -209,3 +209,16 @@ async def test_gone_device_can_be_removed(hass: HomeAssistant, setup_integration
     entry, _ = await setup_integration()
     ghost = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, "ghost")})
     assert await async_remove_config_entry_device(hass, entry, ghost)
+
+
+@pytest.mark.parametrize(
+    ("host", "url"), [("fe80::1", "https://[fe80::1]:8443"), ("[2001:db8::50]", "https://[2001:db8::50]:8443")]
+)
+async def test_ipv6_host_makes_a_valid_panel_address(
+    hass: HomeAssistant, setup_integration: SetupIntegration, host: str, url: str
+) -> None:
+    entry, fake = await setup_integration()
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "host": host})
+    fake.push(DeviceUpdated(device=fake.devices[CONTROLLER]))
+    controller = registered(hass, entry, CONTROLLER)
+    assert controller.configuration_url == url

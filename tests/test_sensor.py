@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import SetupIntegration
+from .conftest import SetupIntegration, snapshot_for
 
 CPU = "boneio_blk_test01_cpu_usage"  # 12.5 %, a measurement, diagnostic
 TEMP = "boneio_blk_test01_sensortemp"  # 21.5 °C with attributes
@@ -99,3 +99,14 @@ async def test_huge_number_reads_unknown(hass: HomeAssistant, setup_integration:
     _, fake = await setup_integration()
     fake.push(StateChanged(entity=replace(fake.entities[CPU], state={"value": 10**400})))
     assert get(hass, CPU).state == STATE_UNKNOWN
+
+
+async def test_config_category_is_dropped(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    snapshot = snapshot_for("blk_test01")
+    for item in snapshot["entities"]:
+        if item["id"] == CPU:
+            item["entity_category"] = "config"
+    await setup_integration(snapshot)
+    entity = er.async_get(hass).async_get(er.async_get(hass).async_get_entity_id("sensor", DOMAIN, CPU) or "")
+    assert entity is not None and entity.entity_category is None
+    assert hass.states.get(entity.entity_id) is not None

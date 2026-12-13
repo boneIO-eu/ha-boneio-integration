@@ -74,6 +74,8 @@ class BoneIOHub:
         self.seen_areas: dict[str, str | None] = {}
         # By platform: creates the objects of that platform's entities that have none yet.
         self._adders: dict[str, Callable[[], None]] = {}
+        # Platforms already reported as unsupported.
+        self._reported: set[str] = set()
         self._unlisten: Callable[[], None] | None = None
 
     @property
@@ -150,6 +152,16 @@ class BoneIOHub:
         add_new()
         self._adders[platform] = add_new
 
+    def _report_skipped(self) -> None:
+        """Log once per platform the entities whose platform this integration has no adder for."""
+        skipped: dict[str, int] = {}
+        for description in self.client.entities.values():
+            if description.platform not in self._adders and description.platform not in self._reported:
+                skipped[description.platform] = skipped.get(description.platform, 0) + 1
+        for platform, count in skipped.items():
+            self._reported.add(platform)
+            _LOGGER.debug("Skipping %d %s entities: the platform is not supported", count, platform)
+
     def handed_object(self, entity_id: str) -> BoneIOEntity | None:
         """The object that stands for ``entity_id`` in Home Assistant, added or not."""
         handed = self.handed.get(entity_id)
@@ -189,6 +201,7 @@ class BoneIOHub:
         if isinstance(message, SnapshotLoaded):
             for add_new in self._adders.values():
                 add_new()
+            self._report_skipped()
         elif isinstance(message, Disconnected) and not message.retrying and message.error is not None:
             # The client gave up: setting the entry up again shows why, through the errors of start().
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
@@ -211,6 +224,7 @@ class BoneIOHub:
                     self._drop(description.id, entity)
         for add_new in self._adders.values():
             add_new()
+        self._report_skipped()
 
     def _entity_removed(self, entity_id: str) -> None:
         """Delete a static entity the controller removed while ready; of any other only the object goes."""

@@ -1,18 +1,23 @@
 """Setting up, running and unloading an entry."""
 
+import logging
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import patch
 
-from aioboneio import CannotConnect, Disconnected, InvalidAuth, Key, UnsupportedVersion
+import pytest
+from aioboneio import CannotConnect, Disconnected, InvalidAuth, Key, SnapshotLoaded, UnsupportedVersion
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
+from custom_components.boneio import async_remove_config_entry_device
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import SetupIntegration
+from .conftest import SetupIntegration, snapshot_for
 
 
 def entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
@@ -141,3 +146,45 @@ async def test_removed_entry_takes_its_issue_along(hass: HomeAssistant, setup_in
 
     await hass.config_entries.async_remove(entry.entry_id)
     assert registry.async_get_issue(DOMAIN, f"unsupported_version_{entry.entry_id}") is None
+
+
+async def test_hub_stops_before_platforms_unload(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    hub = entry.runtime_data
+    real = hass.config_entries.async_unload_platforms
+    handed: list[int] = []
+
+    async def unload_platforms(*args: Any, **kwargs: Any) -> bool:
+        snapshot = snapshot_for("blk_test01")
+        snapshot["entities"].append({**snapshot["entities"][0], "id": "boneio_blk_test01_late", "name": "Late"})
+        fake.load(snapshot)
+        before = len(hub.handed)
+        fake.push(SnapshotLoaded())
+        handed.append(len(hub.handed) - before)
+        return await real(*args, **kwargs)
+
+    with patch.object(hass.config_entries, "async_unload_platforms", unload_platforms):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    assert handed == [0]
+
+
+async def test_skipped_platform_is_logged_once(
+    hass: HomeAssistant, setup_integration: SetupIntegration, caplog: pytest.LogCaptureFixture
+) -> None:
+    _, fake = await setup_integration()
+    caplog.set_level(logging.DEBUG, logger="custom_components.boneio")
+    fake.push(SnapshotLoaded())
+    fake.push(SnapshotLoaded())
+    assert sum("siren" in r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG) == 1
+
+
+async def test_device_can_be_removed_after_failed_setup(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "blk_test01_can_s1"), entry.entry_id)
+    assert device is not None
+    fake.start_error = InvalidAuth("x")
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert await async_remove_config_entry_device(hass, entry, device)

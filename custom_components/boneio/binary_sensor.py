@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -21,6 +22,12 @@ async def async_setup_entry(
 
 class BoneIOBinarySensor(BoneIOEntity, BinarySensorEntity):
     """A reading that is on or off."""
+
+    @property
+    def entity_category(self) -> EntityCategory | None:
+        """Home Assistant refuses a config entity here, so it shows without a category."""
+        category = super().entity_category
+        return None if category is EntityCategory.CONFIG else category
 
     @property
     def device_class(self) -> BinarySensorDeviceClass | None:

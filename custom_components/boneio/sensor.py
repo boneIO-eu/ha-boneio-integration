@@ -13,6 +13,7 @@ from homeassistant.components.sensor.const import (
     SensorDeviceClass,
     SensorStateClass,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -31,6 +32,12 @@ async def async_setup_entry(
 
 class BoneIOSensor(BoneIOEntity, SensorEntity):
     """A reading; a value Home Assistant would refuse for the sensor's classes reads as unknown."""
+
+    @property
+    def entity_category(self) -> EntityCategory | None:
+        """Home Assistant refuses a config entity here, so it shows without a category."""
+        category = super().entity_category
+        return None if category is EntityCategory.CONFIG else category
 
     @property
     def device_class(self) -> SensorDeviceClass | None:

@@ -12,6 +12,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
+from yarl import URL
 
 from .const import DOMAIN
 
@@ -55,7 +56,9 @@ def device_info(hub: BoneIOHub, device: aioboneio.Device) -> DeviceInfo | ChildD
     if device.kind == KIND_CONTROLLER:
         info["manufacturer"] = device.manufacturer or "boneIO"
         data = hub.entry.data
-        info["configuration_url"] = f"https://{data[CONF_HOST]}:{data[CONF_PORT]}"
+        info["configuration_url"] = str(
+            URL.build(scheme="https", host=data[CONF_HOST].strip("[]"), port=data[CONF_PORT])
+        )
     elif parent_id is not None:
         info["via_device_id"] = parent_id
     return info
