@@ -129,12 +129,6 @@ def test_write_clears_the_area() -> None:
     assert plan(state, views(dev("out1", "h1", None))) == Plan((WriteDevice("out1", None, None),), None)
 
 
-def test_device_in_an_area_not_announced_is_skipped() -> None:
-    state = settled(dev("out1", "h1", "c1"))
-    assert plan(state, views(dev("out1", "h1", "c9"), dev("out2", None, "c9", new=True))) == Plan((), None)
-    assert state.devices == {"out1": ("h1", "c1")}
-
-
 def test_cleared_area_of_an_input_is_adopted() -> None:
     state = settled(dev("in1", "h1", "c1", input=True))
     assert plan(state, views(dev("in1", None, "c1", input=True))) == Plan((), None)

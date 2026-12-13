@@ -132,7 +132,8 @@ def step(base: tuple[Any, Any] | None, ha: Any, ctl: Any, *, agree: bool, can_se
 
 @dataclass(frozen=True, slots=True)
 class DeviceView:
-    """A device of the entry: its Home Assistant area id and its controller area id."""
+    """A device of the entry: its Home Assistant area id and its controller area id, which is none or a key of
+    ``Views.ctl_areas``."""
 
     id: str
     ha: str | None
@@ -252,8 +253,7 @@ def plan(state: AreaState, views: Views) -> Plan:
 
     The remembered pairs change only by adoption; links are made, dropped and moved here. Every write to Home
     Assistant is for now; of the requests to the controller only the first found is planned, names before devices.
-    Without sync no request is planned and a name is never written to Home Assistant. A device in a controller area
-    not announced yet waits for a later pass.
+    Without sync no request is planned and a name is never written to Home Assistant.
     """
     links = state.areas
     for area, link in list(links.items()):
@@ -289,7 +289,7 @@ def plan(state: AreaState, views: Views) -> Plan:
                 link.ha_name, link.name = ha_name, name
 
     for device in views.devices:
-        if device.id in moved or (device.ctl is not None and device.ctl not in views.ctl_areas):
+        if device.id in moved:
             continue
         linked = links[device.ctl].ha if device.ctl in links else None
         agree = (device.ha, device.ctl) == (None, None) or (linked is not None and device.ha == linked)
@@ -360,7 +360,7 @@ class AreaReconciler:
         # The state as last handed to the store, and whether it may not be written yet.
         self._saved = self.state.as_dict()
         self._unsaved = False
-        # Controller device ids registered for the first time and not yet through a pass that knew their area.
+        # Controller device ids registered for the first time and not yet through a pass.
         self._new: set[str] = set()
         self._dirty = False
         self._running = False
@@ -425,9 +425,7 @@ class AreaReconciler:
                 self._dirty = False
                 views = self._views()
                 result = plan(self.state, views)
-                self._new -= {
-                    device.id for device in views.devices if device.ctl is None or device.ctl in views.ctl_areas
-                }
+                self._new -= {device.id for device in views.devices}
                 self._save()
                 for write in result.writes:
                     self._write(write)
@@ -478,7 +476,7 @@ class AreaReconciler:
                     DeviceView(
                         device_id,
                         registered.area_id,
-                        device.area,
+                        device.area if device.area in hub.client.areas else None,
                         device.kind == KIND_CHILD,
                         device_id in inputs,
                         device_id in self._new,

@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from aioboneio import CannotConnect, CommandError, Disconnected, SnapshotLoaded
+from aioboneio import Area, AreasChanged, CannotConnect, CommandError, Disconnected, SnapshotLoaded
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
@@ -137,6 +137,22 @@ async def test_rename_on_the_controller_while_away_is_written(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert ha_area(hass, "Living room").id == salon
     assert fake.calls == []
+
+
+async def test_area_missing_from_the_areas_the_controller_announces_clears_its_devices(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    assert area_name(hass, registered(hass, entry, BLIND)) == "Salon"
+    fake.push(AreasChanged(areas=(Area(id="garage", name="Garage"),)))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert area_name(hass, registered(hass, entry, BLIND)) is None
+    assert fake.calls == []
+
+    # The device is still told to be in the missing area; moving it in Home Assistant is sent all the same.
+    move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", BLIND, "Kitchen")]
 
 
 async def test_rate_limited_request_is_sent_again_after_a_minute(
