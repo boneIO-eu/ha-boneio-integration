@@ -97,6 +97,10 @@ class BoneIOHub:
     controller reports it again. The one other way is the repair the person confirms, which removes the entries the
     controller does not report, only while it is connected and ready (see ``repairs``).
 
+    An entity the controller moves to another device, on the same platform, keeps its entry, which moves to the
+    new device. A child device left with no entity in the controller's picture and none in the registry is removed
+    from the registry; that is a device, not an entity entry, and nothing goes to the controller for it.
+
     Areas set in Home Assistant go to the controller one request at a time, and of the areas asked for a device only
     the last counts. While one is on its way, what the controller reports of that device's area is noted but not
     written to the registry, so neither an echo nor an older area undoes the newer one.
@@ -507,6 +511,8 @@ class BoneIOHub:
             last, entity = handed
             if last.platform == description.platform:
                 self.handed[description.id] = (description, entity)
+                if last.device != description.device:
+                    self._follow_device(last, description)
                 if (loaded := self.objects.get(description.id)) is not None:
                     self._write(loaded)
             else:
@@ -538,9 +544,34 @@ class BoneIOHub:
             current = self.client.entities.get(entity_id)
             if current is not None and current.platform == last.platform:
                 self.handed[entity_id] = (current, entity)
+                if last.device != current.device:
+                    self._follow_device(last, current)
                 continue
             del self.handed[entity_id]
             self._drop(entity_id, entity)
+
+    def _follow_device(self, last: aioboneio.Entity, current: aioboneio.Entity) -> None:
+        """Move the entity's registry entry to its new device; a child device left with nothing is removed.
+
+        Home Assistant reads an entity's device only when it adds the entity. The entry moves, disabled or not, and
+        the state written after it (the caller's) brings the registry's name along. A device not in the picture
+        means the controller, as ``BoneIOEntity.device_info`` rules.
+        """
+        try:
+            registry = er.async_get(self.hass)
+            registered = registry.async_get(registry.async_get_entity_id(current.platform, DOMAIN, current.id) or "")
+            devices = self.client.devices
+            target = devices.get(current.device) or devices.get(self.serial)
+            device_id = self.device_ids.get(target.id) if target is not None else None
+            if registered is not None and registered.config_entry_id == self.entry.entry_id and device_id is not None:
+                if registered.device_id != device_id:
+                    registry.async_update_entity(registered.entity_id, device_id=device_id)
+                if (moved := self.objects.get(current.id)) is not None:
+                    self._write(moved)
+            if not any(other.device == last.device for other in self.client.entities.values()):
+                async_remove_empty_child(self, last.device)
+        except Exception:
+            _LOGGER.exception("Cannot move the entity %s to the device %s", current.id, current.device)
 
     def _remove_registry_entry(self, description: aioboneio.Entity) -> bool:
         """Delete the entity's registry entry, if this config entry has one; Home Assistant then removes its object.

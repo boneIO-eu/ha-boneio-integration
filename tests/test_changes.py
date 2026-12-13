@@ -31,6 +31,7 @@ from custom_components.boneio.const import DOMAIN
 from custom_components.boneio.entity import BoneIOEntity
 
 from .conftest import FakeClient, SetupIntegration, snapshot_for
+from .test_devices import registered as registered_device
 
 PUMP = "boneio_blk_test01_outputout2"  # a static switch on the controller, off
 KITCHEN = "boneio_blk_test01_outputout1"  # the main switch of a child device that also has a backlight
@@ -233,6 +234,103 @@ async def test_platform_change_in_a_snapshot_keeps_the_old_entry(
     assert light_id is not None
     state = hass.states.get(light_id)
     assert state is not None and state.state == STATE_OFF
+
+
+def controller_registry_id(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    return registered_device(hass, entry, "blk_test01").id
+
+
+async def test_entity_moved_to_another_device_follows_it(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    entity_id = registry_id(hass, "cover", BLIND)
+    assert entity_id is not None
+    unique_id = er.async_get(hass).async_get(entity_id).unique_id  # type: ignore[union-attr]
+    assert hass.states.get(entity_id).attributes[ATTR_FRIENDLY_NAME] == "Kitchen blind"  # type: ignore[union-attr]
+    fake.push(EntityUpdated(entity=replace(fake.entities[BLIND], device="blk_test01", name="Kitchen blind")))
+    await hass.async_block_till_done()
+
+    registered = er.async_get(hass).async_get(entity_id)
+    assert registered is not None
+    assert registered.device_id == controller_registry_id(hass, entry)
+    assert registered.unique_id == unique_id
+    assert registry_id(hass, "cover", BLIND) == entity_id
+    state = hass.states.get(entity_id)
+    assert state is not None and state.state == "open"
+    assert state.attributes[ATTR_FRIENDLY_NAME] == "black Kitchen blind"
+    assert registered.original_name == "Kitchen blind"
+
+
+async def test_emptied_child_device_is_removed_after_the_move(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    assert child_device(hass, entry, BLIND_DEVICE) is not None
+    fake.push(EntityUpdated(entity=replace(fake.entities[BLIND], device="blk_test01")))
+    await hass.async_block_till_done()
+
+    assert child_device(hass, entry, BLIND_DEVICE) is None
+    assert BLIND_DEVICE not in entry.runtime_data.device_ids
+    assert BLIND_DEVICE not in entry.runtime_data.seen_areas
+    assert child_device(hass, entry, KITCHEN_DEVICE) is not None
+
+
+async def test_child_device_with_another_entity_stays(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    fake.push(EntityUpdated(entity=replace(fake.entities[BACKLIGHT], device="blk_test01")))
+    await hass.async_block_till_done()
+
+    kitchen = child_device(hass, entry, KITCHEN_DEVICE)
+    assert kitchen is not None and KITCHEN_DEVICE in entry.runtime_data.device_ids
+    main = er.async_get(hass).async_get(registry_id(hass, "switch", KITCHEN) or "")
+    assert main is not None and main.device_id == kitchen.id
+    moved = er.async_get(hass).async_get(registry_id(hass, "switch", BACKLIGHT) or "")
+    assert moved is not None and moved.device_id == controller_registry_id(hass, entry)
+
+
+async def test_disabled_entity_moves_too(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    registry = er.async_get(hass)
+    entity_id = registry_id(hass, "cover", BLIND)
+    assert entity_id is not None
+    registry.async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.async_block_till_done()
+    fake.push(EntityUpdated(entity=replace(fake.entities[BLIND], device="blk_test01")))
+    await hass.async_block_till_done()
+
+    registered = registry.async_get(entity_id)
+    assert registered is not None and registered.disabled_by is er.RegistryEntryDisabler.USER
+    assert registered.device_id == controller_registry_id(hass, entry)
+    assert child_device(hass, entry, BLIND_DEVICE) is None
+
+
+async def test_move_seen_in_a_snapshot(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    entity_id = registry_id(hass, "cover", BLIND)
+    assert entity_id is not None
+    snapshot = snapshot_for("blk_test01")
+    next(item for item in snapshot["entities"] if item["id"] == BLIND)["device"] = "blk_test01"
+    snapshot["devices"] = [item for item in snapshot["devices"] if item["id"] != BLIND_DEVICE]
+    load_snapshot(fake, snapshot)
+    await hass.async_block_till_done()
+
+    registered = er.async_get(hass).async_get(entity_id)
+    assert registered is not None and registered.device_id == controller_registry_id(hass, entry)
+    assert child_device(hass, entry, BLIND_DEVICE) is None
+    assert BLIND_DEVICE not in entry.runtime_data.device_ids
+    state = hass.states.get(entity_id)
+    assert state is not None and state.state == "open"
+
+
+async def test_move_sends_nothing_to_the_controller(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    assert entry.runtime_data.sync_areas
+    fake.push(EntityUpdated(entity=replace(fake.entities[BLIND], device="blk_test01")))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert child_device(hass, entry, BLIND_DEVICE) is None
+    assert fake.calls == []
 
 
 async def test_static_removal_when_ready_deletes_the_registry_entry(
