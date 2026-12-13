@@ -11,7 +11,18 @@ It connects to a controller over its native API and exposes its devices as Home 
 
 ## Installation
 
-Copy the `custom_components/boneio` folder into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
+Home Assistant has had a built-in Marketplace since 2026.11. Until this integration is in its catalogue, add it from its repository link:
+
+1. Open Settings → Marketplace and choose "Add from link" (the dialog is titled "Add from a GitHub link").
+2. Enter `boneIO-eu/ha-boneio-integration` and choose Add. If it asks for the type, choose "Integration".
+3. The first time, the Marketplace asks once to connect a GitHub account with a device code. Follow the steps it shows.
+4. Open the repository in the Marketplace and choose "Install".
+5. Choose "Restart Home Assistant".
+6. Open Settings → Devices & services → "Add integration" and pick "boneIO Black".
+
+To install by hand instead, copy the `custom_components/boneio` folder into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
+
+Documentation: https://boneio.eu/en/docs/black/current/install/home-assistant-integration
 
 ## Adding a controller
 
@@ -34,7 +45,7 @@ Each controller is its own entry. When one is added and others have been discove
 
 ## MQTT discovery
 
-If MQTT discovery and this integration are both active for the same controller, every entity appears twice. Use one of the two.
+If MQTT discovery and this integration are both active for the same controller, every entity appears twice. Use one of the two. The guide "MQTT or the integration?" helps to choose: https://boneio.eu/en/docs/black/current/install/mqtt-or-integration
 
 ## Keys
 
