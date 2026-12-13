@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aioboneio import InvalidAuth, PairingError
+from aioboneio import CannotConnect, InvalidAuth, PairingError
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.boneio.const import DOMAIN
 
 from .conftest import DER, HELLO, KEY, offer
+from .test_zeroconf import _discover, info
 
 NEW_ADDRESS = {"host": "new.local", "port": 9443}
 
@@ -113,7 +114,7 @@ async def test_another_serial_changes_nothing(hass: HomeAssistant, flow: Flow) -
     entry = make_entry(hass)
     result = await submit(hass, entry, NEW_ADDRESS)
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "wrong_device"
+    assert result["reason"] == "reconfigure_wrong_device"
     assert entry.data["host"] == "ctl.local"
     assert flow.create.await_count == 0
 
@@ -146,3 +147,29 @@ async def test_each_submit_fetches_its_own_offer(hass: HomeAssistant, flow: Flow
     assert result["reason"] == "reconfigure_successful"
     assert [call.args[1] for call in flow.fetch.await_args_list] == ["a.local", "b.local"]
     assert entry.data["host"] == "b.local"
+
+
+async def test_unreachable_controller_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
+    flow.client.start.side_effect = CannotConnect("x")
+    entry = make_entry(hass)
+    result = await submit(hass, entry, NEW_ADDRESS)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert entry.data["host"] == "ctl.local"
+
+
+async def test_malformed_host_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
+    flow.fetch.side_effect = ValueError("host")
+    entry = make_entry(hass)
+    result = await submit(hass, entry, {"host": "bad host", "port": 1})
+    assert result["errors"] == {"base": "invalid_host"}
+    assert entry.data["host"] == "ctl.local"
+
+
+async def test_discovery_in_progress_does_not_stop_a_reconfigure(hass: HomeAssistant, flow: Flow) -> None:
+    discovered = await _discover(hass, info(serial="blk_test01"))
+    assert discovered["step_id"] == "discovery_confirm"
+    entry = make_entry(hass)
+    result = await submit(hass, entry, NEW_ADDRESS)
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["host"] == "new.local"

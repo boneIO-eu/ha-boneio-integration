@@ -385,8 +385,8 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
                 except BoneIOError as err:
                     errors["base"] = _retry_error(err) or "cannot_connect"
                 else:
-                    await self.async_set_unique_id(hello.serial)
-                    self._abort_if_unique_id_mismatch(reason="wrong_device")
+                    await self.async_set_unique_id(hello.serial, raise_on_progress=False)
+                    self._abort_if_unique_id_mismatch(reason="reconfigure_wrong_device")
                     return self.async_update_reload_and_abort(entry, data_updates={CONF_HOST: host, CONF_PORT: port})
         schema = probatio.Schema({probatio.Required(CONF_HOST): str, probatio.Required(CONF_PORT): int})
         return self.async_show_form(

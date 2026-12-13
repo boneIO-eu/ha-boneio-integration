@@ -101,7 +101,8 @@
       "key_left_unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "reauth_successful": "Re-authenticated. The controller is connected with a new key.",
-      "reconfigure_successful": "The controller's address was changed."
+      "reconfigure_successful": "The controller's address was changed.",
+      "reconfigure_wrong_device": "A different controller answered at this address. Nothing was changed."
     }
   },
   "exceptions": {
