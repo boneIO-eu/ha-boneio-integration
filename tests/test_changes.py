@@ -25,6 +25,7 @@ from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_FRIENDLY_NAME, STATE_OFF
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
 from custom_components.boneio.entity import BoneIOEntity
@@ -167,6 +168,52 @@ async def test_platform_change_of_a_dynamic_entity_or_while_not_ready_keeps_the_
     assert registry_id(hass, old, unique_id) == old_id
     assert restored(hass, old_id)
     assert registry_id(hass, new, unique_id) is not None
+
+
+@pytest.mark.parametrize("message", [EntityUpdated, EntityAdded])
+async def test_move_to_a_platform_this_integration_lacks_keeps_the_entry(
+    hass: HomeAssistant, setup_integration: SetupIntegration, message: type[EntityUpdated | EntityAdded]
+) -> None:
+    _, fake = await setup_integration()
+    switch_id = registry_id(hass, "switch", PUMP)
+    assert switch_id is not None
+    fake.push(message(entity=replace(fake.entities[PUMP], platform="select")))
+    await hass.async_block_till_done()
+    assert registry_id(hass, "switch", PUMP) == switch_id
+    assert restored(hass, switch_id)
+
+
+async def test_entry_of_another_config_entry_is_not_deleted(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    _, fake = await setup_integration()
+    registry = er.async_get(hass)
+    entity_id = registry_id(hass, "switch", PUMP)
+    assert entity_id is not None
+    other = MockConfigEntry(domain=DOMAIN, unique_id="other")
+    other.add_to_hass(hass)
+    registry.async_update_entity(entity_id, config_entry_id=other.entry_id)
+    await hass.async_block_till_done()
+    fake.push(EntityRemoved(entity_id=PUMP))
+    await hass.async_block_till_done()
+    assert registry_id(hass, "switch", PUMP) == entity_id
+
+
+async def test_registry_failure_on_removal_is_contained(
+    hass: HomeAssistant, setup_integration: SetupIntegration, caplog: pytest.LogCaptureFixture
+) -> None:
+    _, fake = await setup_integration()
+    with patch.object(er.EntityRegistry, "async_remove", side_effect=RuntimeError("boom")):
+        fake.push(EntityRemoved(entity_id=PUMP))
+        fake.push(EntityUpdated(entity=replace(fake.entities[BACKLIGHT], platform="light")))
+    await hass.async_block_till_done()
+    assert "boom" in caplog.text
+    # The hub keeps going after the failures.
+    fake.push(StateChanged(entity=replace(fake.entities[KITCHEN], state={"on": False})))
+    entity_id = registry_id(hass, "switch", KITCHEN)
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state is not None and state.state == STATE_OFF
 
 
 async def test_platform_change_in_a_snapshot_keeps_the_old_entry(

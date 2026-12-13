@@ -51,9 +51,11 @@ class BoneIOHub:
 
     ``objects`` holds the entities while they are added to Home Assistant, by entity id.
 
-    A registry entry is deleted only when the controller, while ready, reports a static entity removed or moved to
-    another platform. An entity that is just missing from a snapshot loses its object
-    and keeps its entry, so it comes back with the same entry when the controller reports it again.
+    A registry entry is deleted only when the controller, while ready, reports a static entity removed, or moved to
+    another platform this integration has (an ``EntityAdded`` or ``EntityUpdated`` with another platform for an
+    entity already handed over). An entity that is just missing from a snapshot, or moved to a platform this
+    integration lacks, loses its object and keeps its entry, so it comes back with the same entry when the
+    controller reports it again.
     """
 
     def __init__(self, hass: HomeAssistant, entry: BoneIOConfigEntry, client: Client) -> None:
@@ -70,8 +72,8 @@ class BoneIOHub:
         # Controller device id to device registry id, and the area each device last had on the controller.
         self.device_ids: dict[str, str] = {}
         self.seen_areas: dict[str, str | None] = {}
-        # One per platform: creates the objects of that platform's entities that have none yet.
-        self._adders: list[Callable[[], None]] = []
+        # By platform: creates the objects of that platform's entities that have none yet.
+        self._adders: dict[str, Callable[[], None]] = {}
         self._unlisten: Callable[[], None] | None = None
 
     @property
@@ -146,7 +148,7 @@ class BoneIOHub:
                 add(new)
 
         add_new()
-        self._adders.append(add_new)
+        self._adders[platform] = add_new
 
     def handed_object(self, entity_id: str) -> BoneIOEntity | None:
         """The object that stands for ``entity_id`` in Home Assistant, added or not."""
@@ -185,7 +187,7 @@ class BoneIOHub:
             for entity in list(self.objects.values()):
                 self._write(entity)
         if isinstance(message, SnapshotLoaded):
-            for add_new in self._adders:
+            for add_new in self._adders.values():
                 add_new()
         elif isinstance(message, Disconnected) and not message.retrying and message.error is not None:
             # The client gave up: setting the entry up again shows why, through the errors of start().
@@ -204,9 +206,10 @@ class BoneIOHub:
             else:
                 # The old entry gives way to the entity on its new platform, under the same rule as a removal.
                 del self.handed[description.id]
-                if last.dynamic or not self.client.ready or not self._remove_registry_entry(last):
+                replaced = description.platform in self._adders and not last.dynamic and self.client.ready
+                if not replaced or not self._remove_registry_entry(last):
                     self._drop(description.id, entity)
-        for add_new in self._adders:
+        for add_new in self._adders.values():
             add_new()
 
     def _entity_removed(self, entity_id: str) -> None:
@@ -215,7 +218,10 @@ class BoneIOHub:
             return
         last, entity = handed
         if not last.dynamic and self.client.ready and self._remove_registry_entry(last):
-            async_remove_empty_child(self, last.device)
+            try:
+                async_remove_empty_child(self, last.device)
+            except Exception:
+                _LOGGER.exception("Cannot remove the device %s", last.device)
             return
         self._drop(entity_id, entity)
 
@@ -230,11 +236,21 @@ class BoneIOHub:
             self._drop(entity_id, entity)
 
     def _remove_registry_entry(self, description: aioboneio.Entity) -> bool:
-        """Delete the entity's registry entry, if it has one; Home Assistant then removes its object itself."""
+        """Delete the entity's registry entry, if this config entry has one; Home Assistant then removes its object.
+
+        False when there is no such entry or it cannot be deleted.
+        """
         registry = er.async_get(self.hass)
-        if (registered := registry.async_get_entity_id(description.platform, DOMAIN, description.id)) is None:
+        registered = registry.async_get(
+            registry.async_get_entity_id(description.platform, DOMAIN, description.id) or ""
+        )
+        if registered is None or registered.config_entry_id != self.entry.entry_id:
             return False
-        registry.async_remove(registered)
+        try:
+            registry.async_remove(registered.entity_id)
+        except Exception:
+            _LOGGER.exception("Cannot delete the entity %s", registered.entity_id)
+            return False
         return True
 
     def _drop(self, entity_id: str, entity: BoneIOEntity) -> None:
