@@ -161,7 +161,7 @@
           "sync_areas": "Wysyłaj obszary urządzeń do sterownika"
         },
         "data_description": {
-          "sync_areas": "Gdy urządzenie własnych wyjść, grup, rolet lub wejść sterownika zostanie w Home Assistant przeniesione do innego obszaru, sterownik przenosi je także u siebie. Usunięcie urządzenia wejścia z obszaru zmienia tylko Home Assistant. Obszary zmienione na sterowniku nadal trafiają do Home Assistant."
+          "sync_areas": "Gdy urządzenie wyjścia, grupy, rolety lub wejścia sterownika zostanie w Home Assistant przeniesione do innego obszaru, sterownik przenosi je także u siebie. Wyczyszczenie obszaru urządzenia wejścia zmienia tylko Home Assistant. Po wyłączeniu nic nie jest wysyłane do sterownika, a zmiany nazw jego obszarów nie są stamtąd przejmowane; urządzenie przeniesione przez sterownik nadal przenosi się w Home Assistant."
         }
       }
     }

@@ -6,7 +6,7 @@ It connects to a controller over its native API and exposes its devices as Home 
 ## Requirements
 
 - Home Assistant 2026.12 or newer.
-- A boneIO Black controller running application 1.7 or newer, with the native API turned on: set `native_api: enabled: true` in its configuration and restart the controller.
+- A boneIO Black controller running application 1.7 or newer, with the native API turned on: switch it on in the controller's panel, under Settings → Home Assistant.
 - Home Assistant must be able to reach the controller on its HTTPS port (8443 by default).
 
 ## Installation
@@ -58,12 +58,14 @@ Settings → Devices & services → boneIO Black → the entry's menu → Reconf
 - A device's area set in Home Assistant is sent to its controller for outputs, groups, covers and inputs. The controller's own area and the devices reached over Modbus or CAN stay in Home Assistant.
 - Clearing the area of an input's device, or deleting an area an input is in, is not sent: on the controller it would remove the input's own device for good. Such an area stays on the controller.
 - A rename of an area goes both ways, to every controller that has that area.
-- A change made while a controller is disconnected is sent when it is back. Nothing is reconciled at start.
-- One switch per controller, in the entry's options, turns sending off. Areas changed on the controller still reach Home Assistant.
+- A change made in Home Assistant while a controller is disconnected is sent when it is back, but only while the entry stays loaded. If Home Assistant restarts, or the entry is set up again before the controller is back (this also happens by itself when the controller's certificate does not check, for example right after a power loss while its clock is not set), the change is not sent and the two sides differ until the area is set again.
+- Nothing is reconciled at start or after a reconnect: a device moved on the controller while Home Assistant was not connected keeps its Home Assistant area.
+- One switch per controller, in the entry's options, turns sending off. With it off, nothing is sent to that controller and renames of its areas are not taken from it; a device it moves while connected still moves in Home Assistant.
+- The controller refuses more than 60 area changes a minute; the refused ones are not repeated.
 
 ## Cleaning up
 
-When the controller no longer reports some entities, Home Assistant offers a repair that lists them. It deletes only what it listed, after you confirm. Entities of Modbus and CAN devices are never listed. Deleting removes the entities' history.
+When the controller no longer reports some entities, Home Assistant offers a repair that lists them. The form names ten entities and counts the rest. It deletes only what it listed, after you confirm. Entities of Modbus and CAN devices are never listed. Deleting removes the entities' history.
 
 ## Diagnostics
 
