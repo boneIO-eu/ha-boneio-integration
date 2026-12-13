@@ -151,17 +151,13 @@ async def test_credentials_posted_to_the_code_step_confirm_nothing(
     assert flow.create.await_count == 0
 
 
-async def test_concurrent_offers_confirm_only_the_one_shown(
-    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
-) -> None:
-    """Two fetches at once: the entry's authority comes first, another second; neither inherits a confirmation."""
-    entry = pinned_entry(hass)
+async def _two_concurrent_fetches(
+    hass: HomeAssistant, flow: Flow, entry: MockConfigEntry, first_offer: PairingOffer, second_offer: PairingOffer
+) -> tuple[Any, Any]:
+    """Run ``reauth_confirm`` twice at once, the fetches answering ``first_offer`` then ``second_offer`` in turn."""
     flow.fetch.side_effect = CannotConnect()
     result = await entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
-
-    genuine = offer()
-    other = replace(offer(), ca=OLD_DER, code="BBBB-2222")
     answers: list[asyncio.Future[PairingOffer]] = [hass.loop.create_future(), hass.loop.create_future()]
     pending = iter(answers)
 
@@ -172,25 +168,47 @@ async def test_concurrent_offers_confirm_only_the_one_shown(
     first = hass.async_create_task(_submit(hass, result))
     second = hass.async_create_task(_submit(hass, result))
     await asyncio.sleep(0)
-    answers[0].set_result(genuine)
-    assert (await first)["step_id"] == "reauth_credentials"
-    answers[1].set_result(other)
-    shown = await second
-    assert shown["step_id"] == "reauth_code"
-    assert shown["description_placeholders"]["new_code"] == "BBBB-2222"
+    answers[0].set_result(first_offer)
+    first_result = await first
+    answers[1].set_result(second_offer)
+    return first_result, await second
 
-    # The password typed into the first tab lands on the code step of the other offer.
-    with pytest.raises(InvalidData):
-        await _submit(hass, shown, LOGIN)
-    handler = hass.config_entries.flow._progress[result["flow_id"]]
-    assert (await handler.async_step_reauth_credentials(LOGIN))["reason"] == "untrusted"
+
+async def test_concurrent_offers_confirm_only_the_one_shown(
+    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
+) -> None:
+    """The first offer to arrive is the attempt's only one: every tab shows its codes, and only it gets the password."""
+    entry = pinned_entry(hass, OLD_DER)
+    genuine = offer()
+    other = replace(offer(), ca=b"\x30\x03evil", code="BBBB-2222")
+    tab1, tab2 = await _two_concurrent_fetches(hass, flow, entry, genuine, other)
+    for shown in (tab1, tab2):
+        assert shown["step_id"] == "reauth_code"
+        assert shown["description_placeholders"]["new_code"] == "ABCD-1234"
     assert flow.create.await_count == 0
 
-    result = await _submit(hass, await _submit(hass, shown), LOGIN)
+    # The person compares the codes in the first tab and confirms there.
+    result = await _submit(hass, await _submit(hass, tab1), LOGIN)
     await hass.async_block_till_done()
     assert result["reason"] == "reauth_successful"
     assert flow.create.await_count == 1
-    assert flow.create.call_args.args[1] is other
+    assert flow.create.call_args.args[1] is genuine
+    assert entry.data["ca"] == b64encode(DER).decode()
+
+
+async def test_concurrent_offers_after_the_entry_authority_ask_only_for_its_password(
+    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
+) -> None:
+    entry = pinned_entry(hass)
+    genuine = offer()
+    other = replace(offer(), ca=OLD_DER, code="BBBB-2222")
+    tab1, tab2 = await _two_concurrent_fetches(hass, flow, entry, genuine, other)
+    assert tab1["step_id"] == tab2["step_id"] == "reauth_credentials"
+    result = await _submit(hass, tab1, LOGIN)
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert flow.create.await_count == 1
+    assert flow.create.call_args.args[1] is genuine
 
 
 async def test_unknown_check_while_running_checks_again(

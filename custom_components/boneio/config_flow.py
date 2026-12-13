@@ -71,9 +71,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         self._offer: PairingOffer | None = None
         # Set by a discovery: the address announced and the serial the controller must answer with.
         self._discovered: tuple[str, int, str] | None = None
-        # The offer whose code form was shown last, and the offer the person confirmed on it. A confirmation counts
-        # only for that very offer: one fetched later never inherits it.
-        self._shown: PairingOffer | None = None
+        # The offer whose code the person confirmed.
         self._confirmed: PairingOffer | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -137,8 +135,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         Returns an error code when the caller's form should be shown again with it; the flow is aborted
         when the controller cannot be trusted.
         """
-        offer = await self._async_offer(host, port)
-        self._offer = None if isinstance(offer, str) else offer
+        offer = await self._async_hold_offer(host, port)
         if offer == "untrusted":
             return self.async_abort(reason="untrusted")
         if isinstance(offer, str):
@@ -146,6 +143,20 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if offer.trust == "pinned":
             return await self.async_step_code()
         return await self.async_step_credentials()
+
+    async def _async_hold_offer(self, host: str, port: int) -> PairingOffer | str:
+        """The one offer of this attempt, fetched only while none is held.
+
+        Of runs fetching at the same time, the first to complete takes hold; the others drop their own result and
+        answer with the held offer, so every form shows the same codes and a confirmation can only be for them.
+        """
+        if self._offer is None:
+            offer = await self._async_offer(host, port)
+            if self._offer is None:
+                if isinstance(offer, str):
+                    return offer
+                self._offer = offer
+        return self._offer
 
     async def _async_offer(self, host: str, port: int) -> PairingOffer | str:
         """The controller's pairing offer, or the error code of why there is none; ``untrusted`` ends the flow."""
@@ -174,9 +185,8 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if offer is None or offer.trust != "pinned":
             return self.async_abort(reason="untrusted")
         if user_input is not None:
-            self._confirmed = self._shown
+            self._confirmed = offer
             return await self.async_step_credentials()
-        self._shown = offer
         return self.async_show_form(
             step_id="code", data_schema=probatio.Schema({}), description_placeholders={"code": offer.code or ""}
         )
@@ -278,13 +288,12 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Fetch the offer at the entry's address.
+        """Fetch the offer at the entry's address, unless one is held.
 
         An offer that cannot be trusted ends the flow; any other failure is shown on a form that tries again.
         """
         data = self._get_reauth_entry().data
-        offer = await self._async_offer(data[CONF_HOST], data[CONF_PORT])
-        self._offer = None if isinstance(offer, str) else offer
+        offer = await self._async_hold_offer(data[CONF_HOST], data[CONF_PORT])
         if offer == "untrusted":
             return self.async_abort(reason="untrusted")
         if isinstance(offer, str):
@@ -303,9 +312,8 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if offer is None:
             return self.async_abort(reason="untrusted")
         if user_input is not None:
-            self._confirmed = self._shown
+            self._confirmed = offer
             return await self.async_step_reauth_credentials()
-        self._shown = offer
         stored = self._get_reauth_entry().data[CONF_CA]
         placeholders = {}
         if stored is not None:

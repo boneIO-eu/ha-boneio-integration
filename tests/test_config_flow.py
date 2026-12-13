@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from base64 import b64encode
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -15,6 +17,7 @@ from aioboneio import (
     NotEnabled,
     NotReady,
     PairingError,
+    PairingOffer,
     RateLimited,
     UnsupportedVersion,
 )
@@ -116,14 +119,45 @@ async def test_credentials_posted_to_the_code_step_confirm_nothing(hass: HomeAss
     assert mocks.create.await_count == 0
 
 
-async def test_a_later_offer_does_not_inherit_the_confirmation(hass: HomeAssistant, mocks: Mocks) -> None:
+async def test_a_held_offer_is_not_fetched_again(hass: HomeAssistant, mocks: Mocks) -> None:
     result = await _confirm(hass, await _start(hass, ADDRESS))
-    assert result["step_id"] == "credentials"
     flow = hass.config_entries.flow._progress[result["flow_id"]]
+    held = flow._offer
     mocks.fetch.return_value = offer()
-    await flow._async_pair("other.local", 8443)
-    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
-    assert mocks.create.await_count == 0
+    result = await flow._async_pair("other.local", 8443)
+    assert result["step_id"] == "code"
+    assert flow._offer is held
+    assert mocks.fetch.await_count == 1
+
+
+async def test_concurrent_hosts_show_the_first_offer(hass: HomeAssistant, mocks: Mocks) -> None:
+    """Of two addresses typed at once, the first offer to arrive is the attempt's only one."""
+    result = await _start(hass)
+    first_offer = replace(offer(), host="first.local", code="AAAA-1111")
+    second_offer = replace(offer(), ca=b"\x30\x03evil", host="second.local", code="BBBB-2222")
+    answers: list[asyncio.Future[PairingOffer]] = [hass.loop.create_future(), hass.loop.create_future()]
+    pending = iter(answers)
+
+    async def fetch(*args: Any, **kwargs: Any) -> PairingOffer:
+        return await next(pending)
+
+    mocks.fetch.side_effect = fetch
+    configure = hass.config_entries.flow.async_configure
+    tab1 = hass.async_create_task(configure(result["flow_id"], {"host": "first.local", "port": 8443}))
+    tab2 = hass.async_create_task(configure(result["flow_id"], {"host": "second.local", "port": 8443}))
+    await asyncio.sleep(0)
+    answers[0].set_result(first_offer)
+    shown1 = await tab1
+    answers[1].set_result(second_offer)
+    shown2 = await tab2
+    for shown in (shown1, shown2):
+        assert shown["step_id"] == "code"
+        assert shown["description_placeholders"]["code"] == "AAAA-1111"
+
+    result = await _login(hass, await _confirm(hass, shown2))
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mocks.create.await_count == 1
+    assert mocks.create.call_args.args[1] is first_offer
 
 
 @pytest.mark.parametrize("error", [PairingError("bad"), CertificateError("bad")])
@@ -228,12 +262,10 @@ async def test_no_hello_after_the_key_aborts_naming_it(hass: HomeAssistant, mock
 
 
 async def test_a_failed_fetch_leaves_no_offer(hass: HomeAssistant, mocks: Mocks) -> None:
-    result = await _start(hass, ADDRESS)
     mocks.fetch.side_effect = CannotConnect()
-    flow = hass.config_entries.flow._progress[result["flow_id"]]
-    assert flow._offer is not None
-    assert await flow._async_pair("ctl.local", 8443) == "cannot_connect"
-    assert flow._offer is None
+    result = await _start(hass, ADDRESS)
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert hass.config_entries.flow._progress[result["flow_id"]]._offer is None
 
 
 async def test_known_address_aborts_before_any_request(hass: HomeAssistant, mocks: Mocks) -> None:
