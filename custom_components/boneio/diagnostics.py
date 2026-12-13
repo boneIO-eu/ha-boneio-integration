@@ -40,6 +40,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: BoneIOC
         "ready": client.ready,
         "entities_per_platform": dict(Counter(e.platform for e in client.entities.values())),
         "devices_per_kind": dict(Counter(d.kind for d in client.devices.values())),
+        "areas_differing": hub.areas.differing(),
         "entities": [
             {
                 "id": e.id,

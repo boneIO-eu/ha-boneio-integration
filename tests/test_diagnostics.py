@@ -30,6 +30,7 @@ async def test_diagnostics_hide_the_key_and_the_authority(
     cover = next(e for e in diagnostics["entities"] if e["id"] == "boneio_blk_test01_coverc2")
     assert cover["state"] == {"state": "open", "position": 40, "tilt": 70}
     assert "open" in cover["commands"]
+    assert diagnostics["areas_differing"] == []
     assert len(diagnostics["entities"]) == len(fake.entities)
 
 

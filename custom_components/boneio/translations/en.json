@@ -161,7 +161,7 @@
           "sync_areas": "Send device areas to the controller"
         },
         "data_description": {
-          "sync_areas": "When a device of the controller's own outputs, groups, covers or inputs is moved to another area in Home Assistant, the controller moves it too. Clearing the area of an input's device changes Home Assistant only. With this off, nothing is sent to the controller and renames of its areas are not taken from it; a device it moves still moves in Home Assistant."
+          "sync_areas": "When a device of the controller's own outputs, groups, covers or inputs is moved to another area in Home Assistant, the controller moves it too. Clearing the area of an input's device changes Home Assistant only. Changes made while the connection was down are carried over once it is back. With this off, nothing is sent to the controller, renames of its areas are not taken from it, and a device it moves still moves in Home Assistant. Turning it on again does not send what was changed while it was off."
         }
       }
     }
