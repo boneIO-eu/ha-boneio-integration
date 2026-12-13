@@ -186,14 +186,17 @@ def async_take_area_renames(hub: BoneIOHub) -> None:
 
     The Home Assistant area with the old name takes the new one when no other area has it; otherwise this entry's
     devices of that controller area that are in the old Home Assistant area move to the area that has the new name.
-    A name the hub sent in a rename is its echo and is not taken as a rename. Nothing is renamed while
-    ``hub.area_names`` is empty (the first picture), nor with the entry's option off.
+    A new name that a rename the hub sent is waiting for is its echo: it takes off the oldest such mark, surrounding
+    spaces ignored, and is not taken as a rename. Areas waiting to be sent under the old name take the new one.
+    Nothing is renamed while ``hub.area_names`` is empty (the first picture), nor with the entry's option off.
     """
     previous, hub.area_names = hub.area_names, {area.id: area.name for area in hub.client.areas.values()}
     echoed = set()
     for area_id, name in hub.area_names.items():
-        if name in (pending := hub.renames.get(area_id, [])):
-            del pending[: pending.index(name) + 1]
+        pending = hub.renames.get(area_id, [])
+        mark = next((mark for mark in pending if mark[1].strip() == name.strip()), None)
+        if mark is not None and name != previous.get(area_id):
+            pending.remove(mark)
             echoed.add(area_id)
     if not hub.sync_areas:
         return
@@ -201,7 +204,10 @@ def async_take_area_renames(hub: BoneIOHub) -> None:
     registry = dr.async_get(hub.hass)
     for area_id, name in hub.area_names.items():
         old = previous.get(area_id)
-        if old is None or old == name or area_id in echoed or (renamed := areas.async_get_area_by_name(old)) is None:
+        if old is None or old == name or area_id in echoed:
+            continue
+        hub.rename_waiting_areas(old, name)
+        if (renamed := areas.async_get_area_by_name(old)) is None:
             continue
         try:
             taken = areas.async_get_area_by_name(name)

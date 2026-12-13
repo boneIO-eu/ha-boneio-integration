@@ -3,12 +3,12 @@
 import asyncio
 from typing import Any
 
-from aioboneio import Area, AreasChanged, CannotConnect, CommandError, Disconnected, SnapshotLoaded
+from aioboneio import Area, AreasChanged, CannotConnect, CommandError, Disconnected, NotConnected, SnapshotLoaded
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 
 from .conftest import FakeClient, SetupIntegration, snapshot_for
-from .test_devices import BLIND, area_name, registered
+from .test_devices import BLIND, LAMP, area_name, move_in_ha, registered
 
 KITCHEN_LIGHT = "blk_test01_output_out1"  # in Salon with the blind
 
@@ -91,25 +91,96 @@ async def test_quick_rename_back_ends_at_the_last_name(
     assert len(fake.calls) == 2
 
 
-async def test_quick_rename_back_with_the_echoes_after_the_answers(
+async def test_four_quick_renames_end_at_the_last_name(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
-    """The controller may announce a new name after it answered: each echo is still known as the integration's own."""
+    """Each echo comes before its answer; an answer takes off only its own request's mark."""
     _, fake = await setup_integration()
-    fake.hold = asyncio.Event()
-    area_id = rename_in_ha(hass, "Salon", "Living room")
-    rename_in_ha(hass, "Living room", "Salon")
-    fake.hold.set()
-    await hass.async_block_till_done(wait_background_tasks=True)
+    gates: list[asyncio.Event] = []
+    record = fake.rename_area
 
+    async def gated(area_name: str, new_name: str) -> None:
+        gate = asyncio.Event()
+        gates.append(gate)
+        await record(area_name, new_name)
+        await gate.wait()
+
+    fake.rename_area = gated  # type: ignore[method-assign]
+    area_id = ha_area(hass, "Salon").id
+    for old, new in (("Salon", "L"), ("L", "Salon"), ("Salon", "L"), ("L", "Salon")):
+        rename_in_ha(hass, old, new)
+    assert len(fake.calls) == 4
     updates: list[Any] = []
     hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, updates.append)
-    renamed_on_controller(fake, "salon", "Living room")
-    renamed_on_controller(fake, "salon", "Salon")
+
+    for gate, name in zip(gates, ("L", "Salon", "L", "Salon"), strict=True):
+        renamed_on_controller(fake, "salon", name)
+        gate.set()
+        for _ in range(3):
+            await asyncio.sleep(0)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert updates == []
     assert ha_area(hass, "Salon").id == area_id
-    assert len(fake.calls) == 2
+    assert len(fake.calls) == 4
+
+
+async def test_answer_without_an_echo_leaves_no_mark(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    """A later rename on the controller to the same name is then taken, not mistaken for the echo."""
+    _, fake = await setup_integration()
+    area_id = rename_in_ha(hass, "Salon", "Living room")
+    rename_in_ha(hass, "Living room", "Salon")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Living room")]
+
+    renamed_on_controller(fake, "salon", "Living room")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ha_area(hass, "Living room").id == area_id
+
+
+async def test_failed_rename_leaves_no_mark(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    """The controller kept the old name, so a later rename in Home Assistant does not use the failed one's name."""
+    _, fake = await setup_integration()
+    fake.rename_error = CannotConnect("no answer came in time")
+    rename_in_ha(hass, "Salon", "Living room")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake.rename_error = None
+    rename_in_ha(hass, "Living room", "Lounge")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Living room")]
+
+
+async def test_rename_in_home_assistant_carries_the_areas_waiting_to_be_sent(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    fake.hold = asyncio.Event()
+    move_in_ha(hass, registered(hass, entry, LAMP), "Salon")
+    for device_id in (BLIND, KITCHEN_LIGHT):
+        move_in_ha(hass, registered(hass, entry, device_id), "Office")
+        move_in_ha(hass, registered(hass, entry, device_id), "Salon")
+    rename_in_ha(hass, "Salon", "Living room")
+    fake.hold.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [
+        ("set_area", LAMP, "Salon"),
+        ("rename_area", "Salon", "Living room"),
+        ("set_area", BLIND, "Living room"),
+        ("set_area", KITCHEN_LIGHT, "Living room"),
+    ]
+
+
+async def test_rename_on_the_controller_carries_its_areas_waiting_to_be_sent(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    fake.hold = asyncio.Event()
+    move_in_ha(hass, registered(hass, entry, LAMP), "Office")
+    move_in_ha(hass, registered(hass, entry, BLIND), "Office")
+    move_in_ha(hass, registered(hass, entry, BLIND), "Salon")
+    renamed_on_controller(fake, "salon", "Living room")
+    fake.hold.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", LAMP, "Office"), ("set_area", BLIND, "Living room")]
 
 
 async def test_registry_write_without_a_change_sends_nothing(
@@ -183,6 +254,20 @@ async def test_rename_to_a_name_home_assistant_already_has_moves_the_devices(
     assert fake.calls == []
 
 
+async def test_rename_to_a_name_home_assistant_has_leaves_a_device_the_person_moved(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    kitchen = ar.async_get(hass).async_get_or_create("Kitchen")
+    move_in_ha(hass, registered(hass, entry, KITCHEN_LIGHT), "Office")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    renamed_on_controller(fake, "salon", "Kitchen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registered(hass, entry, BLIND).area_id == kitchen.id
+    assert area_name(hass, registered(hass, entry, KITCHEN_LIGHT)) == "Office"
+    assert fake.calls == [("set_area", KITCHEN_LIGHT, "Office")]
+
+
 async def test_name_taken_on_the_controller_moves_its_devices(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
@@ -192,6 +277,66 @@ async def test_name_taken_on_the_controller_moves_its_devices(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls[0] == ("rename_area", "Salon", "Garage")
     assert sorted(fake.calls[1:]) == [("set_area", BLIND, "Garage"), ("set_area", KITCHEN_LIGHT, "Garage")]
+
+
+async def test_name_taken_on_the_controller_leaves_a_device_the_person_moved(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    move_in_ha(hass, registered(hass, entry, KITCHEN_LIGHT), "Office")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake.rename_error = CommandError("area_name_taken")
+    rename_in_ha(hass, "Salon", "Garage")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [
+        ("set_area", KITCHEN_LIGHT, "Office"),
+        ("rename_area", "Salon", "Garage"),
+        ("set_area", BLIND, "Garage"),
+    ]
+
+
+async def test_name_taken_on_the_controller_keeps_a_newer_area_waiting(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    fake.call_error = NotConnected()
+    move_in_ha(hass, registered(hass, entry, KITCHEN_LIGHT), "Office")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake.rename_error = CommandError("area_name_taken")
+    rename_in_ha(hass, "Salon", "Garage")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    fake.call_error = None
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    last = {call[1]: call[2] for call in fake.calls if call[0] == "set_area"}
+    assert last == {KITCHEN_LIGHT: "Office", BLIND: "Garage"}
+
+
+async def test_name_taken_on_the_controller_follows_a_device_still_being_sent(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    """The request on its way carries the old name, so the device is sent the new one after it."""
+    entry, fake = await setup_integration()
+    gate = asyncio.Event()
+    send = fake.set_area
+
+    async def held(device_id: str, area_name: str | None) -> None:
+        await send(device_id, area_name)
+        await gate.wait()
+
+    fake.set_area = held  # type: ignore[method-assign]
+    move_in_ha(hass, registered(hass, entry, LAMP), "Salon")
+    fake.rename_error = CommandError("area_name_taken")
+    rename_in_ha(hass, "Salon", "Garage")
+    gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls[:2] == [("set_area", LAMP, "Salon"), ("rename_area", "Salon", "Garage")]
+    assert sorted(fake.calls[2:]) == [
+        ("set_area", LAMP, "Garage"),
+        ("set_area", BLIND, "Garage"),
+        ("set_area", KITCHEN_LIGHT, "Garage"),
+    ]
 
 
 async def test_other_rename_failure_is_not_retried(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:

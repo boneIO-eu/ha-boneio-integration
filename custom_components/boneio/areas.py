@@ -108,6 +108,8 @@ class AreaSync:
         """Keep ``names``, and send an area's new name to every hub but the writing one whose entry syncs areas.
 
         Home Assistant fires an update also when the name stayed, so only a name that differs from ``names`` is sent.
+        The areas waiting to be sent under the old name take the new one in every hub that syncs areas, the writing
+        one too, as the rename may reach the controller before them.
         """
         data = event.data
         if (area_id := data["area_id"]) is None:
@@ -121,8 +123,10 @@ class AreaSync:
         if data["action"] != "update" or old is None or old == area.name:
             return
         for hub in self.hubs:
-            if hub is not self.writing and hub.sync_areas:
-                hub.async_rename_area(old, area.name)
+            if hub.sync_areas:
+                hub.rename_waiting_areas(old, area.name)
+                if hub is not self.writing:
+                    hub.async_rename_area(old, area.name)
 
 
 @callback
