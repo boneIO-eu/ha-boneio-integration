@@ -1,0 +1,165 @@
+{
+  "type": "snapshot",
+  "areas": [
+    {"id": "salon", "name": "Salon"}
+  ],
+  "devices": [
+    {
+      "id": "blk_test01",
+      "name": "black",
+      "kind": "controller",
+      "parent": null,
+      "area": null,
+      "model": "boneIO Black",
+      "sw_version": "1.7.0",
+      "serial": "blka2b3c4"
+    },
+    {
+      "id": "blk_test01_cover_c2",
+      "name": "Kitchen blind",
+      "kind": "child",
+      "parent": "blk_test01",
+      "area": "salon"
+    },
+    {
+      "id": "blk_test01_can_s1",
+      "name": "Garage controller",
+      "kind": "via",
+      "parent": "blk_test01",
+      "area": null,
+      "model": "boneIO Black",
+      "manufacturer": "boneIO",
+      "sw_version": "1.7.0"
+    },
+    {
+      "id": "blk_test01_can_s1_led1",
+      "name": "Desk lamp",
+      "kind": "child",
+      "parent": "blk_test01_can_s1",
+      "area": null
+    },
+    {
+      "id": "blk_test01_output_out1",
+      "name": "Kitchen light",
+      "kind": "child",
+      "parent": "blk_test01",
+      "area": "salon"
+    },
+    {
+      "id": "blk_test01_gateway_gw1",
+      "name": "Radio gateway",
+      "kind": "gateway",
+      "parent": "blk_test01",
+      "area": null,
+      "manufacturer": "Acme"
+    }
+  ],
+  "entities": [
+    {
+      "id": "boneio_blk_test01_coverc2",
+      "platform": "cover",
+      "device": "blk_test01_cover_c2",
+      "name": "Kitchen blind",
+      "source": "cover",
+      "dynamic": false,
+      "area": "salon",
+      "commands": ["open", "close", "stop", "set_position", "set_tilt", "toggle", "toggle_open",
+                   "toggle_close", "tilt_open", "tilt_close", "tilt_step_open", "tilt_step_close"],
+      "device_class": "blind",
+      "position": true,
+      "tilt": true,
+      "state": {"state": "open", "position": 40, "tilt": 70},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_can_outputcan_s1_led1",
+      "platform": "light",
+      "device": "blk_test01_can_s1_led1",
+      "name": "Desk lamp",
+      "source": "can",
+      "dynamic": true,
+      "area": null,
+      "commands": ["turn_on", "turn_off", "toggle"],
+      "brightness": true,
+      "state": {"on": true, "brightness": 128},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_outputout1",
+      "platform": "switch",
+      "device": "blk_test01_output_out1",
+      "name": "Kitchen light",
+      "source": "output",
+      "dynamic": false,
+      "area": "salon",
+      "commands": ["turn_on", "turn_off", "toggle"],
+      "device_class": "outlet",
+      "state": {"on": true},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_outputout2",
+      "platform": "switch",
+      "device": "blk_test01",
+      "name": "Pump",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["turn_on", "turn_off", "toggle"],
+      "device_class": "pump",
+      "state": {"on": false},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_outputout3",
+      "platform": "switch",
+      "device": "blk_test01",
+      "name": "Fan",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["turn_on", "turn_off", "toggle"],
+      "state": {"on": null},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_cpu_usage",
+      "platform": "sensor",
+      "device": "blk_test01",
+      "name": "CPU usage",
+      "source": "system",
+      "dynamic": false,
+      "area": null,
+      "commands": [],
+      "unit": "%",
+      "state_class": "measurement",
+      "entity_category": "diagnostic",
+      "state": {"value": 12.5},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_sirensiren1",
+      "platform": "siren",
+      "device": "blk_test01",
+      "name": "Siren",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["turn_on", "turn_off"],
+      "state": {"on": false},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_gateway_gw1_permit_join",
+      "platform": "switch",
+      "device": "blk_test01_gateway_gw1",
+      "name": "Permit join",
+      "source": "gateway",
+      "dynamic": true,
+      "area": null,
+      "commands": ["turn_on", "turn_off"],
+      "state": {"on": false},
+      "available": true
+    }
+  ]
+}

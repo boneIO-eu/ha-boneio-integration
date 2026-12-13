@@ -1,1 +1,25 @@
-{}
+{
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Cannot connect to the controller: {error}"
+    },
+    "invalid_auth": {
+      "message": "The controller refused the key. Remove this entry and add the controller again."
+    },
+    "unsupported_version": {
+      "message": "{name} does not speak this integration's protocol version. Update the boneIO Black application on the controller, or this integration."
+    },
+    "command_refused": {
+      "message": "The controller refused the command: {code}"
+    },
+    "not_connected": {
+      "message": "The controller is not connected. Try again once it is back."
+    }
+  },
+  "issues": {
+    "unsupported_version": {
+      "title": "{name} needs an update",
+      "description": "The boneIO Black controller {name} does not speak the protocol version of this integration. Update the boneIO Black application on the controller, or update this integration, then reload the entry."
+    }
+  }
+}
