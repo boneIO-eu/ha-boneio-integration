@@ -47,6 +47,13 @@
       "area": "salon"
     },
     {
+      "id": "blk_test01_output_out5",
+      "name": "Porch light",
+      "kind": "child",
+      "parent": "blk_test01",
+      "area": null
+    },
+    {
       "id": "blk_test01_gateway_gw1",
       "name": "Radio gateway",
       "kind": "gateway",
@@ -96,6 +103,18 @@
       "commands": ["turn_on", "turn_off", "toggle"],
       "device_class": "outlet",
       "state": {"on": true},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_outputout5",
+      "platform": "switch",
+      "device": "blk_test01_output_out5",
+      "name": "Porch light",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["turn_on", "turn_off"],
+      "state": {"on": false},
       "available": true
     },
     {

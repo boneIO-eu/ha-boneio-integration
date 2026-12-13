@@ -29,6 +29,8 @@ _LOGGER = logging.getLogger(__name__)
 AREA_SYNC: HassKey[AreaSync] = HassKey(f"{DOMAIN}_area_sync")
 
 SOURCE_INPUT = "input"
+# The sources of the entities whose own child device the controller can move to another area.
+MOVABLE_SOURCES = frozenset({"output", "group", "cover", SOURCE_INPUT})
 
 # Entry option: send the areas of this entry's devices set in Home Assistant to its controller (default on).
 CONF_SYNC_AREAS = "sync_areas"
@@ -138,7 +140,7 @@ class DeviceView:
     id: str
     ha: str | None
     ctl: str | None
-    child: bool
+    movable: bool
     input: bool
     new: bool
 
@@ -297,7 +299,7 @@ def plan(state: AreaState, views: Views) -> Plan:
             state.devices[device.id] = (device.ha, device.ctl)
             result = Step.NONE if device.ctl is None or agree else Step.WRITE_HA
         else:
-            can_send = views.sync and device.child and not (device.input and device.ha is None)
+            can_send = views.sync and device.movable and not (device.input and device.ha is None)
             result = step(state.devices.get(device.id), device.ha, device.ctl, agree=agree, can_send=can_send)
         match result:
             case Step.ADOPT:
@@ -315,7 +317,7 @@ def plan(state: AreaState, views: Views) -> Plan:
 def settle(state: AreaState, request: SetArea | RenameArea, views: Views, error: str | None) -> None:
     """Remember the answer to ``request``: what was sent, against what the controller shows now.
 
-    A name another area has already drops the link, and the entry's child devices in both of its areas forget their
+    A name another area has already drops the link, and the entry's movable devices in both of its areas forget their
     Home Assistant area, so that they are sent by the new name and join the controller area that has it.
     """
     match request:
@@ -327,7 +329,7 @@ def settle(state: AreaState, request: SetArea | RenameArea, views: Views, error:
             if (link := state.areas.pop(area, None)) is None:
                 return
             for device in views.devices:
-                if device.child and device.ctl == area and device.ha == link.ha:
+                if device.movable and device.ctl == area and device.ha == link.ha:
                     state.devices[device.id] = (None, device.ctl)
         case RenameArea(area, _, new):
             if (link := state.areas.get(area)) is not None:
@@ -409,12 +411,12 @@ class AreaReconciler:
         self._save()
 
     def differing(self) -> list[str]:
-        """The child devices whose Home Assistant area is not the one linked to their controller area."""
+        """The movable devices whose Home Assistant area is not the one linked to their controller area."""
         links = self.state.areas
         return [
             device.id
             for device in self._views().devices
-            if device.child
+            if device.movable
             and (device.ha, device.ctl) != (None, None)
             and not (device.ctl in links and links[device.ctl].ha == device.ha)
         ]
@@ -466,7 +468,9 @@ class AreaReconciler:
     def _views(self) -> Views:
         hub = self.hub
         registry = dr.async_get(hub.hass)
-        inputs = {entity.device for entity in hub.client.entities.values() if entity.source == SOURCE_INPUT}
+        entities = hub.client.entities.values()
+        inputs = {entity.device for entity in entities if entity.source == SOURCE_INPUT}
+        movable = {entity.device for entity in entities if entity.source in MOVABLE_SOURCES}
         devices = []
         for device_id, registry_id in hub.device_ids.items():
             device = hub.client.devices.get(device_id)
@@ -477,7 +481,7 @@ class AreaReconciler:
                         device_id,
                         registered.area_id,
                         device.area if device.area in hub.client.areas else None,
-                        device.kind == KIND_CHILD,
+                        device.kind == KIND_CHILD and device_id in movable,
                         device_id in inputs,
                         device_id in self._new,
                     )

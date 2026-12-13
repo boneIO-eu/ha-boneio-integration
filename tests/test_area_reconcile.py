@@ -2,12 +2,13 @@
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
 import pytest
-from aioboneio import Area, AreasChanged, CannotConnect, CommandError, Disconnected, SnapshotLoaded
+from aioboneio import Area, AreasChanged, CannotConnect, CommandError, DeviceUpdated, Disconnected, SnapshotLoaded
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
@@ -16,8 +17,8 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.boneio.const import DOMAIN
 
 from .conftest import FakeClient, SetupIntegration, snapshot_for
-from .test_area_rename import ha_area, rename_in_ha
-from .test_devices import BLIND, LAMP, SLAVE, area_name, move_in_ha, registered
+from .test_area_rename import PORCH, ha_area, rename_in_ha
+from .test_devices import BLIND, SLAVE, area_name, move_in_ha, registered
 
 
 def disconnect(fake: FakeClient) -> None:
@@ -120,10 +121,10 @@ async def test_rename_while_away_goes_before_the_areas(
     entry, fake = await setup_integration()
     disconnect(fake)
     rename_in_ha(hass, "Salon", "Living room")
-    move_in_ha(hass, registered(hass, entry, LAMP), "Living room")
+    move_in_ha(hass, registered(hass, entry, PORCH), "Living room")
     fake.push(SnapshotLoaded())
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", LAMP, "Living room")]
+    assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", PORCH, "Living room")]
 
 
 async def test_rename_on_the_controller_while_away_is_written(
@@ -153,6 +154,43 @@ async def test_area_missing_from_the_areas_the_controller_announces_clears_its_d
     move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls == [("set_area", BLIND, "Kitchen")]
+
+
+async def test_device_the_controller_cannot_move_is_not_sent_and_still_follows_the_controller(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    snapshot = snapshot_for("blk_test01")
+    snapshot["devices"].append(
+        {"id": "blk_test01_irrigation_ir1", "name": "Garden", "kind": "child", "parent": "blk_test01", "area": "salon"}
+    )
+    snapshot["entities"].append(
+        {
+            "id": "boneio_blk_test01_irrigationir1",
+            "platform": "switch",
+            "device": "blk_test01_irrigation_ir1",
+            "name": "Garden",
+            "source": "irrigation",
+            "dynamic": False,
+            "area": "salon",
+            "commands": ["turn_on", "turn_off"],
+            "state": {"on": False},
+            "available": True,
+        }
+    )
+    entry, fake = await setup_integration(snapshot)
+    garden = registered(hass, entry, "blk_test01_irrigation_ir1")
+    assert area_name(hass, garden) == "Salon"
+
+    move_in_ha(hass, garden, "Kitchen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+    assert entry.runtime_data.areas.differing() == []
+    assert area_name(hass, registered(hass, entry, "blk_test01_irrigation_ir1")) == "Kitchen"
+
+    fake.push(DeviceUpdated(device=replace(fake.devices["blk_test01_irrigation_ir1"], area="garage")))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert area_name(hass, registered(hass, entry, "blk_test01_irrigation_ir1")) == "Garage"
+    assert fake.calls == []
 
 
 async def test_rate_limited_request_is_sent_again_after_a_minute(

@@ -72,11 +72,11 @@ def dev(
     ha: str | None,
     ctl: str | None,
     *,
-    child: bool = True,
+    movable: bool = True,
     input: bool = False,
     new: bool = False,
 ) -> DeviceView:
-    return DeviceView(id=id, ha=ha, ctl=ctl, child=child, input=input, new=new)
+    return DeviceView(id=id, ha=ha, ctl=ctl, movable=movable, input=input, new=new)
 
 
 def views(
@@ -141,9 +141,9 @@ def test_input_moved_to_another_area_is_sent() -> None:
     assert result == Plan((), SetArea("in1", "Kitchen", "h2"))
 
 
-def test_change_in_home_assistant_of_a_device_that_is_not_a_child_is_adopted() -> None:
-    state = settled(dev("mod1", "h1", "c1", child=False))
-    assert plan(state, views(dev("mod1", "h2", "c1", child=False))) == Plan((), None)
+def test_change_in_home_assistant_of_a_device_that_is_not_movable_is_adopted() -> None:
+    state = settled(dev("mod1", "h1", "c1", movable=False))
+    assert plan(state, views(dev("mod1", "h2", "c1", movable=False))) == Plan((), None)
     assert state.devices == {"mod1": ("h2", "c1")}
 
 
@@ -227,12 +227,12 @@ def test_other_error_is_settled_as_ok_and_not_sent_again(error: str) -> None:
     assert plan(state, after) == Plan((), None)
 
 
-def test_name_taken_drops_the_link_and_sends_the_child_devices_by_the_new_name() -> None:
+def test_name_taken_drops_the_link_and_sends_the_movable_devices_by_the_new_name() -> None:
     ha = {"h1": "Salon"}
     devices = (
         dev("out1", "h1", "c1"),
         dev("in1", "h1", "c1", input=True),
-        dev("mod1", "h1", "c1", child=False),
+        dev("mod1", "h1", "c1", movable=False),
         dev("out2", None, "c1"),
     )
     state = settled(*devices, ha=ha)
@@ -308,7 +308,7 @@ class Ctl:
 
 def views_of(ha: Ha, ctl: Ctl) -> Views:
     devices = tuple(
-        DeviceView(id=d, ha=ha.devices.get(d), ctl=a, child=True, input=d in ctl.inputs, new=False)
+        DeviceView(id=d, ha=ha.devices.get(d), ctl=a, movable=True, input=d in ctl.inputs, new=False)
         for d, a in ctl.devices.items()
     )
     return Views(sync=ctl.sync, ha_areas=dict(ha.areas), ctl_areas=dict(ctl.areas), devices=devices)

@@ -77,6 +77,7 @@ async def test_tree(hass: HomeAssistant, setup_integration: SetupIntegration) ->
         blind.id,
         lamp.id,
         registered(hass, entry, "blk_test01_output_out1").id,
+        registered(hass, entry, "blk_test01_output_out5").id,
     }
 
 
