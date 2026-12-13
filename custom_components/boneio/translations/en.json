@@ -60,6 +60,7 @@
       "not_enabled": "The native API is turned off. Turn it on in the controller's panel.",
       "https_required": "Use the controller's HTTPS port.",
       "certificate": "The controller's certificate does not check. If you installed your own certificate, enter the name from it as the host.",
+      "reauth_certificate": "The controller's certificate does not check, and nothing was sent to it. If the controller has just started after a power cut, try again in a few minutes; if the owner installed a certificate, it must be valid for the controller's address.",
       "invalid_host": "This is not a valid address.",
       "invalid_auth": "The user name or password was refused.",
       "not_admin": "This account is not an administrator."

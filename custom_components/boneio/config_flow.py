@@ -71,8 +71,10 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         self._offer: PairingOffer | None = None
         # Set by a discovery: the address announced and the serial the controller must answer with.
         self._discovered: tuple[str, int, str] | None = None
-        # Re-authentication: whether the offer's authority is the entry's, or the person confirmed the codes.
-        self._trusted = False
+        # The offer whose code form was shown last, and the offer the person confirmed on it. A confirmation counts
+        # only for that very offer: one fetched later never inherits it.
+        self._shown: PairingOffer | None = None
+        self._confirmed: PairingOffer | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the controller's address."""
@@ -135,13 +137,12 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         Returns an error code when the caller's form should be shown again with it; the flow is aborted
         when the controller cannot be trusted.
         """
-        self._offer = None
         offer = await self._async_offer(host, port)
+        self._offer = None if isinstance(offer, str) else offer
         if offer == "untrusted":
             return self.async_abort(reason="untrusted")
         if isinstance(offer, str):
             return offer
-        self._offer = offer
         if offer.trust == "pinned":
             return await self.async_step_code()
         return await self.async_step_credentials()
@@ -173,17 +174,23 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if offer is None or offer.trust != "pinned":
             return self.async_abort(reason="untrusted")
         if user_input is not None:
+            self._confirmed = self._shown
             return await self.async_step_credentials()
-        return self.async_show_form(step_id="code", description_placeholders={"code": offer.code or ""})
+        self._shown = offer
+        return self.async_show_form(
+            step_id="code", data_schema=probatio.Schema({}), description_placeholders={"code": offer.code or ""}
+        )
 
     async def async_step_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for an administrator's user name and password and make the key."""
-        return await self._async_credentials("credentials", user_input)
-
-    async def _async_credentials(self, step_id: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        """Ask for an administrator's user name and password and make the key; a pinned offer must be confirmed."""
         offer = self._offer
-        if offer is None:
+        if offer is None or (offer.trust == "pinned" and offer is not self._confirmed):
             return self.async_abort(reason="untrusted")
+        return await self._async_credentials("credentials", offer, user_input)
+
+    async def _async_credentials(
+        self, step_id: str, offer: PairingOffer, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             name = f"Home Assistant ({self.hass.config.location_name})"[:KEY_NAME_LIMIT]
@@ -271,17 +278,19 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Fetch the offer at the entry's address; a failure is shown on a form that tries again."""
+        """Fetch the offer at the entry's address.
+
+        An offer that cannot be trusted ends the flow; any other failure is shown on a form that tries again.
+        """
         data = self._get_reauth_entry().data
-        self._offer, self._trusted = None, False
         offer = await self._async_offer(data[CONF_HOST], data[CONF_PORT])
+        self._offer = None if isinstance(offer, str) else offer
         if offer == "untrusted":
             return self.async_abort(reason="untrusted")
         if isinstance(offer, str):
-            return self.async_show_form(step_id="reauth_confirm", errors={"base": offer})
-        self._offer = offer
+            error = "reauth_certificate" if offer == "certificate" else offer
+            return self.async_show_form(step_id="reauth_confirm", errors={"base": error})
         if same_authority(offer, data):
-            self._trusted = True
             return await self.async_step_reauth_credentials()
         return await self.async_step_reauth_code()
 
@@ -294,8 +303,9 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if offer is None:
             return self.async_abort(reason="untrusted")
         if user_input is not None:
-            self._trusted = True
+            self._confirmed = self._shown
             return await self.async_step_reauth_credentials()
+        self._shown = offer
         stored = self._get_reauth_entry().data[CONF_CA]
         placeholders = {}
         if stored is not None:
@@ -308,13 +318,19 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id = "reauth_code_old_only"
         else:
             step_id = "reauth_code"
-        return self.async_show_form(step_id=step_id, description_placeholders=placeholders)
+        return self.async_show_form(
+            step_id=step_id, data_schema=probatio.Schema({}), description_placeholders=placeholders
+        )
 
     async_step_reauth_code_new_only = async_step_reauth_code
     async_step_reauth_code_old_only = async_step_reauth_code
 
     async def async_step_reauth_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for an administrator's user name and password again and make a new key."""
-        if not self._trusted:
+        """Ask for an administrator's user name and password again and make a new key.
+
+        Only for an offer the person confirmed, or one with the authority and trust the entry keeps.
+        """
+        offer = self._offer
+        if offer is None or (offer is not self._confirmed and not same_authority(offer, self._get_reauth_entry().data)):
             return self.async_abort(reason="untrusted")
-        return await self._async_credentials("reauth_credentials", user_input)
+        return await self._async_credentials("reauth_credentials", offer, user_input)

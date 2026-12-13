@@ -20,7 +20,7 @@ from aioboneio import (
 )
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
@@ -96,14 +96,33 @@ async def test_password_is_not_sent_before_the_code(hass: HomeAssistant, mocks: 
     result = await _start(hass, ADDRESS)
     assert result["step_id"] == "code"
     assert mocks.create.await_count == 0
-    # Credentials offered at the code step are not used: the step only confirms the code.
-    result = await _login(hass, result)
-    assert result["type"] is FlowResultType.FORM
+    result = await _confirm(hass, result)
     assert result["step_id"] == "credentials"
     assert mocks.create.await_count == 0
     assert mocks.client.start.await_count == 0
     # An abandoned flow sends nothing either.
     hass.config_entries.flow.async_abort(result["flow_id"])
+    assert mocks.create.await_count == 0
+
+
+async def test_credentials_posted_to_the_code_step_confirm_nothing(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _start(hass, ADDRESS)
+    assert result["step_id"] == "code"
+    with pytest.raises(InvalidData):
+        await _login(hass, result)
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    assert flow.cur_step["step_id"] == "code"
+    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
+    assert mocks.create.await_count == 0
+
+
+async def test_a_later_offer_does_not_inherit_the_confirmation(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _confirm(hass, await _start(hass, ADDRESS))
+    assert result["step_id"] == "credentials"
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    mocks.fetch.return_value = offer()
+    await flow._async_pair("other.local", 8443)
+    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
     assert mocks.create.await_count == 0
 
 

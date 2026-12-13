@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from base64 import b64encode
 from collections.abc import Iterator
 from dataclasses import replace
@@ -16,12 +17,14 @@ from aioboneio import (
     Disconnected,
     InvalidAuth,
     Key,
+    NotEnabled,
     PairingError,
+    PairingOffer,
     comparison_code,
 )
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
@@ -122,8 +125,7 @@ async def test_changed_authority_shows_both_codes(hass: HomeAssistant, flow: Flo
     assert placeholders["old_code"] == comparison_code(OLD_DER)
     assert placeholders["new_code"] == "ABCD-1234"
     assert flow.create.await_count == 0
-    # Credentials offered at the code step are not used: the step only confirms the codes.
-    result = await _submit(hass, result, LOGIN)
+    result = await _submit(hass, result)
     assert result["step_id"] == "reauth_credentials"
     assert flow.create.await_count == 0
 
@@ -133,6 +135,91 @@ async def test_changed_authority_shows_both_codes(hass: HomeAssistant, flow: Flo
     assert entry.data["ca"] == b64encode(DER).decode()
     assert entry.data["key"] == NEW_KEY
     assert flow.create.await_count == 1
+
+
+async def test_credentials_posted_to_the_code_step_confirm_nothing(
+    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
+) -> None:
+    entry = pinned_entry(hass, OLD_DER)
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_code"
+    with pytest.raises(InvalidData):
+        await _submit(hass, result, LOGIN)
+    handler = hass.config_entries.flow._progress[result["flow_id"]]
+    assert handler.cur_step["step_id"] == "reauth_code"
+    assert (await handler.async_step_reauth_credentials(LOGIN))["reason"] == "untrusted"
+    assert flow.create.await_count == 0
+
+
+async def test_concurrent_offers_confirm_only_the_one_shown(
+    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
+) -> None:
+    """Two fetches at once: the entry's authority comes first, another second; neither inherits a confirmation."""
+    entry = pinned_entry(hass)
+    flow.fetch.side_effect = CannotConnect()
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+
+    genuine = offer()
+    other = replace(offer(), ca=OLD_DER, code="BBBB-2222")
+    answers: list[asyncio.Future[PairingOffer]] = [hass.loop.create_future(), hass.loop.create_future()]
+    pending = iter(answers)
+
+    async def fetch(*args: Any, **kwargs: Any) -> PairingOffer:
+        return await next(pending)
+
+    flow.fetch.side_effect = fetch
+    first = hass.async_create_task(_submit(hass, result))
+    second = hass.async_create_task(_submit(hass, result))
+    await asyncio.sleep(0)
+    answers[0].set_result(genuine)
+    assert (await first)["step_id"] == "reauth_credentials"
+    answers[1].set_result(other)
+    shown = await second
+    assert shown["step_id"] == "reauth_code"
+    assert shown["description_placeholders"]["new_code"] == "BBBB-2222"
+
+    # The password typed into the first tab lands on the code step of the other offer.
+    with pytest.raises(InvalidData):
+        await _submit(hass, shown, LOGIN)
+    handler = hass.config_entries.flow._progress[result["flow_id"]]
+    assert (await handler.async_step_reauth_credentials(LOGIN))["reason"] == "untrusted"
+    assert flow.create.await_count == 0
+
+    result = await _submit(hass, await _submit(hass, shown), LOGIN)
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert flow.create.await_count == 1
+    assert flow.create.call_args.args[1] is other
+
+
+async def test_unknown_check_while_running_checks_again(
+    hass: HomeAssistant, setup_integration: SetupIntegration, hub_fetch: AsyncMock, flow: Flow
+) -> None:
+    entry, fake = await setup_integration()
+    hub_fetch.side_effect = NotEnabled()
+    fake.push(Disconnected(error=CertificateError(), retrying=True))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not reauth_flows(hass, entry)
+
+    hub_fetch.side_effect = None
+    hub_fetch.return_value = offer("pinned")
+    fake.push(Disconnected(error=CannotConnect(), retrying=True))
+    fake.push(Disconnected(error=CertificateError(), retrying=True))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hub_fetch.await_count == 2
+    assert len(reauth_flows(hass, entry)) == 1
+
+
+async def test_unchanged_check_holds_through_other_errors(
+    hass: HomeAssistant, setup_integration: SetupIntegration, hub_fetch: AsyncMock, flow: Flow
+) -> None:
+    entry, fake = await setup_integration()
+    for error in (CertificateError(), CannotConnect(), CertificateError()):
+        fake.push(Disconnected(error=error, retrying=True))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert hub_fetch.await_count == 1
+    assert not reauth_flows(hass, entry)
 
 
 async def test_password_step_needs_a_trusted_offer(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
@@ -168,7 +255,7 @@ async def test_no_password_after_certificate_or_pairing_error(
     result = await entry.start_reauth_flow(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
-    assert result["errors"] == {"base": "certificate"}
+    assert result["errors"] == {"base": "reauth_certificate"}
     flow.fetch.side_effect = PairingError("bad")
     result = await _submit(hass, result)
     assert result["type"] is FlowResultType.ABORT

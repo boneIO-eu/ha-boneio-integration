@@ -90,7 +90,8 @@ class BoneIOHub:
         # Platforms already reported as unsupported.
         self._reported: set[str] = set()
         self._platforms_ready = False
-        # Set when a certificate error started the authority check; cleared by the next connection.
+        # Set when a certificate error started the authority check; cleared by the next connection, or when the check
+        # could not fetch the offer.
         self._authority_checked = False
         self._unlisten: Callable[[], None] | None = None
 
@@ -111,7 +112,7 @@ class BoneIOHub:
         except InvalidAuth as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
         except CertificateError as err:
-            if await self.async_check_authority():
+            if await self.async_check_authority() is True:
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="authority_changed") from err
             raise ConfigEntryNotReady(
                 translation_domain=DOMAIN,
@@ -143,10 +144,10 @@ class BoneIOHub:
         self.serial = self.client.hello.serial
         self._unlisten = self.client.listen(self._on_message)
 
-    async def async_check_authority(self) -> bool:
+    async def async_check_authority(self) -> bool | None:
         """Whether the controller at the entry's address now offers another authority or trust than the entry keeps.
 
-        False when the offer cannot be fetched: nothing then says the authority changed.
+        None when the offer cannot be fetched: then nobody knows.
         """
         data = self.entry.data
         try:
@@ -157,11 +158,15 @@ class BoneIOHub:
                 system_context=get_default_context(),
             )
         except BoneIOError:
-            return False
+            return None
         return not same_authority(offer, data)
 
     async def _async_follow_authority(self) -> None:
-        if await self.async_check_authority():
+        changed = await self.async_check_authority()
+        if changed is None:
+            # Not a check: the next certificate error checks again.
+            self._authority_checked = False
+        elif changed:
             self.entry.async_start_reauth(self.hass)
 
     async def async_stop(self) -> None:
