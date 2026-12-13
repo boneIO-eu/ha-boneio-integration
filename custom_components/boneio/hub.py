@@ -144,16 +144,16 @@ class BoneIOHub:
     def _issue_id(self) -> str:
         return unsupported_version_issue_id(self.entry)
 
-    def _report_refused(self, err: Forbidden) -> None:
-        """Raise the repair issue for a controller that refuses the native API; ``code`` is its reason."""
+    def _report_refused(self) -> None:
+        """Raise the repair issue for a controller that refuses the native API."""
         ir.async_create_issue(
             self.hass,
             DOMAIN,
             api_refused_issue_id(self.entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
-            translation_key="api_https_required" if err.code == "https_required" else "api_refused",
-            translation_placeholders={"name": self.entry.title, "code": err.code or "unknown"},
+            translation_key="api_refused",
+            translation_placeholders={"name": self.entry.title},
         )
 
     async def async_start(self) -> None:
@@ -193,7 +193,7 @@ class BoneIOHub:
             ) from err
         except BoneIOError as err:
             if isinstance(err, Forbidden):
-                self._report_refused(err)
+                self._report_refused()
             raise ConfigEntryNotReady(
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
@@ -344,13 +344,18 @@ class BoneIOHub:
             self._renames_to_send[area_id] = (name, new)
 
     def _send_waiting_renames(self) -> None:
-        """Send each waiting rename whose old name the controller's area still has; drop the others."""
+        """Send each waiting rename whose old name the controller's area still has; drop the others.
+
+        The areas waiting under the old name take the new one first.
+        """
         waiting, self._renames_to_send = self._renames_to_send, {}
         if not self.sync_areas:
             return
         for area_id, (name, new) in waiting.items():
             area = self.client.areas.get(area_id)
             if area is not None and normalize_name(area.name) == normalize_name(name):
+                # A send cut off under the old name was put back after the rename rewrote the waiting names.
+                self.rename_waiting_areas(name, new)
                 self._start_rename(area_id, area.name, new)
 
     def _start_rename(self, area_id: str, name: str, new: str) -> None:
@@ -485,7 +490,7 @@ class BoneIOHub:
             ir.async_delete_issue(self.hass, DOMAIN, api_refused_issue_id(self.entry))
         elif isinstance(message, Disconnected) and isinstance(message.error, Forbidden):
             # The client keeps asking now and then, so no reload follows: the issue stays until it connects.
-            self._report_refused(message.error)
+            self._report_refused()
         if isinstance(message, Connected | SnapshotLoaded | Disconnected):
             for entity in list(self.objects.values()):
                 self._write(entity)

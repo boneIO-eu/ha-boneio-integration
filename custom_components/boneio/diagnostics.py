@@ -12,6 +12,7 @@ from homeassistant.helpers import issue_registry as ir
 
 from .const import CONF_CA, CONF_KEY, DOMAIN
 from .hub import BoneIOConfigEntry, api_refused_issue_id, unsupported_version_issue_id
+from .repairs import stale_entities_issue_id
 
 TO_REDACT = {CONF_KEY, CONF_CA}
 
@@ -21,7 +22,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: BoneIOC
     registry = ir.async_get(hass)
     issues = [
         issue_id
-        for issue_id in (unsupported_version_issue_id(entry), api_refused_issue_id(entry))
+        for issue_id in (
+            unsupported_version_issue_id(entry),
+            api_refused_issue_id(entry),
+            stale_entities_issue_id(entry),
+        )
         if registry.async_get_issue(DOMAIN, issue_id) is not None
     ]
     result: dict[str, Any] = {"entry": async_redact_data(dict(entry.data), TO_REDACT), "issues": issues}

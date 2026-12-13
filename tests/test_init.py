@@ -206,13 +206,13 @@ async def test_forbidden_raises_an_issue_until_connected(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
     entry, fake = await setup_integration()
-    fake.start_error = Forbidden("https_required")
+    fake.start_error = Forbidden()
     await hass.config_entries.async_reload(entry.entry_id)
     registry = ir.async_get(hass)
     issue = registry.async_get_issue(DOMAIN, f"api_refused_{entry.entry_id}")
     assert issue is not None
-    assert issue.translation_key == "api_https_required"
-    assert issue.translation_placeholders == {"name": "blk_test01", "code": "https_required"}
+    assert issue.translation_key == "api_refused"
+    assert issue.translation_placeholders == {"name": "blk_test01"}
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
     fake.start_error = None
@@ -226,7 +226,7 @@ async def test_forbidden_while_running_raises_an_issue_and_connecting_clears_it(
 ) -> None:
     entry, fake = await setup_integration()
     issue_id = f"api_refused_{entry.entry_id}"
-    fake.push(Disconnected(error=Forbidden("native_api_off"), retrying=True))
+    fake.push(Disconnected(error=Forbidden(), retrying=True))
     registry = ir.async_get(hass)
     issue = registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None and issue.translation_key == "api_refused"
@@ -239,6 +239,6 @@ async def test_removed_entry_takes_the_refused_issue_along(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
     entry, fake = await setup_integration()
-    fake.push(Disconnected(error=Forbidden("x"), retrying=True))
+    fake.push(Disconnected(error=Forbidden(), retrying=True))
     await hass.config_entries.async_remove(entry.entry_id)
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"api_refused_{entry.entry_id}") is None

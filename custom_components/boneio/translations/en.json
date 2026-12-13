@@ -132,11 +132,7 @@
     },
     "api_refused": {
       "title": "{name} refuses the native API",
-      "description": "The boneIO Black controller {name} refuses the native API (reason: {code}). Turn the native API on in the controller's panel."
-    },
-    "api_https_required": {
-      "title": "{name} needs its HTTPS port",
-      "description": "The boneIO Black controller {name} refuses the connection (reason: {code}). Change its address to the controller's HTTPS port."
+      "description": "The boneIO Black controller {name} refuses the native API. Turn the native API on in the controller's panel."
     },
     "stale_entities": {
       "title": "{name} no longer has {count} entities",

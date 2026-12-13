@@ -500,3 +500,37 @@ async def test_option_off_sends_no_rename_to_that_controller(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake_off.calls == []
     assert fake_on.calls == [("rename_area", "Salon", "Lounge")]
+
+
+async def test_rename_on_the_controller_to_a_name_home_assistant_has_keeps_waiting_areas(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    """Home Assistant renames nothing, so a device waiting for Salon is still sent to Salon."""
+    entry, fake = await setup_integration()
+    fake.hold = asyncio.Event()
+    move_in_ha(hass, registered(hass, entry, LAMP), "Office")
+    move_in_ha(hass, registered(hass, entry, BLIND), "Office")
+    move_in_ha(hass, registered(hass, entry, BLIND), "Salon")
+    renamed_on_controller(fake, "salon", "Office")
+    fake.hold.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", LAMP, "Office"), ("set_area", BLIND, "Salon")]
+
+
+async def test_send_cut_off_under_the_old_name_follows_its_rename_after_the_snapshot(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    fake.hold = asyncio.Event()
+    fake.call_error = fake.rename_error = NotConnected()
+    move_in_ha(hass, registered(hass, entry, LAMP), "Salon")
+    rename_in_ha(hass, "Salon", "Living room")
+    fake.hold.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    fake.call_error = fake.rename_error = None
+    fake.hold = None
+    fake.calls.clear()
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", LAMP, "Living room")]

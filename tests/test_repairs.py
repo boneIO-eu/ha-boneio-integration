@@ -241,3 +241,37 @@ async def test_failing_count_at_setup_does_not_fail_the_entry(
     with patch("custom_components.boneio.hub.async_update_stale_issue", side_effect=RuntimeError("boom")):
         entry, _ = await setup_integration()
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_fix_does_not_widen_what_a_later_display_lists(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    lose(fake, *OUT1)
+    fake.push(ControllerReady())
+    await hass.async_block_till_done()
+    shown = await start_fix(hass, entry.entry_id)
+    lose(fake, *OUT1, SENSOR)
+    again = await (await flow_manager(hass)).async_configure(shown["flow_id"], None)
+    assert again["type"] is data_entry_flow.FlowResultType.FORM
+    done = await confirm(hass, shown["flow_id"])
+    assert done["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert entry_ids(hass, OUT1) == []
+    assert entry_ids(hass, [SENSOR]) == [SENSOR]
+
+
+async def test_entry_left_on_an_old_platform_is_listed_and_removed(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    """The controller now reports the id as a light: the sensor entry is stale, the light is not."""
+    entry, fake = await setup_integration()
+    entities = er.async_get(hass)
+    entities.async_get_or_create("light", DOMAIN, SENSOR, config_entry=entry)
+    fake._entities[SENSOR] = description(SENSOR, platform="light")
+    fake.push(ControllerReady())
+    await hass.async_block_till_done()
+    assert issue(hass, entry.entry_id) is not None
+    shown = await start_fix(hass, entry.entry_id)
+    assert shown["description_placeholders"]["count"] == "1"
+    await confirm(hass, shown["flow_id"])
+    assert [e.domain for e in entities.entities.values() if e.unique_id == SENSOR] == ["light"]

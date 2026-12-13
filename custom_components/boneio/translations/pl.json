@@ -132,11 +132,7 @@
     },
     "api_refused": {
       "title": "{name} odrzuca natywne API",
-      "description": "Sterownik boneIO Black {name} odrzuca natywne API (powód: {code}). Włącz natywne API w panelu sterownika."
-    },
-    "api_https_required": {
-      "title": "{name} wymaga portu HTTPS",
-      "description": "Sterownik boneIO Black {name} odrzuca połączenie (powód: {code}). Zmień jego adres na port HTTPS sterownika."
+      "description": "Sterownik boneIO Black {name} odrzuca natywne API. Włącz natywne API w panelu sterownika."
     },
     "stale_entities": {
       "title": "{name} nie ma już {count} encji",

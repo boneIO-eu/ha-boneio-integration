@@ -187,7 +187,8 @@ def async_take_area_renames(hub: BoneIOHub) -> None:
     The Home Assistant area with the old name takes the new one when no other area has it; otherwise this entry's
     devices of that controller area that are in the old Home Assistant area move to the area that has the new name.
     A new name that a rename the hub sent is waiting for is its echo: it takes off the oldest such mark, surrounding
-    spaces ignored, and is not taken as a rename. Areas waiting to be sent under the old name take the new one.
+    spaces ignored, and is not taken as a rename. Areas waiting to be sent are rewritten by the
+    area listener, and only when Home Assistant's area is renamed.
     Nothing is renamed while ``hub.area_names`` is empty (the first picture), nor with the entry's option off.
     """
     previous, hub.area_names = hub.area_names, {area.id: area.name for area in hub.client.areas.values()}
@@ -206,7 +207,6 @@ def async_take_area_renames(hub: BoneIOHub) -> None:
         old = previous.get(area_id)
         if old is None or old == name or area_id in echoed:
             continue
-        hub.rename_waiting_areas(old, name)
         if (renamed := areas.async_get_area_by_name(old)) is None:
             continue
         try:
