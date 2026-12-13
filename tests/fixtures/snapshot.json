@@ -173,6 +173,115 @@
       "commands": ["turn_on", "turn_off"],
       "state": {"on": false},
       "available": true
+    },
+    {
+      "id": "boneio_blk_test01_lightled2",
+      "platform": "light",
+      "device": "blk_test01",
+      "name": "Hall lamp",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["turn_on", "turn_off", "toggle"],
+      "state": {"on": false},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_lightled3",
+      "platform": "light",
+      "device": "blk_test01",
+      "name": "Stairs lamp",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["turn_on", "turn_off", "toggle"],
+      "brightness": true,
+      "state": {
+        "on": null,
+        "brightness": null
+      },
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_coverc3",
+      "platform": "cover",
+      "device": "blk_test01",
+      "name": "Awning",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["open", "close", "stop", "toggle"],
+      "position": false,
+      "tilt": false,
+      "state": {
+        "state": "stop",
+        "position": null,
+        "tilt": null
+      },
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_coverc4",
+      "platform": "cover",
+      "device": "blk_test01",
+      "name": "Tilt blind",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["open", "close", "stop", "set_position", "set_tilt"],
+      "position": true,
+      "tilt": true,
+      "device_class": "shutter",
+      "state": {
+        "state": "closing",
+        "position": 0,
+        "tilt": 0
+      },
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_coverc5",
+      "platform": "cover",
+      "device": "blk_test01",
+      "name": "Gate",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["open", "close", "stop"],
+      "position": false,
+      "tilt": false,
+      "device_class": "gate",
+      "state": {
+        "state": null,
+        "position": null,
+        "tilt": null
+      },
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_valvev1",
+      "platform": "valve",
+      "device": "blk_test01",
+      "name": "Garden valve",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["open", "close"],
+      "device_class": "water",
+      "state": {"open": true},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_valvev2",
+      "platform": "valve",
+      "device": "blk_test01",
+      "name": "Heating valve",
+      "source": "output",
+      "dynamic": false,
+      "area": null,
+      "commands": ["open", "close"],
+      "state": {"open": null},
+      "available": true
     }
   ]
 }
