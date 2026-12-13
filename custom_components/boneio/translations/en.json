@@ -1,4 +1,47 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a boneIO Black controller",
+        "description": "Enter the address of the controller. The native API must be turned on in its panel.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "The controller's address, or the name from its certificate if you installed your own."
+        }
+      },
+      "code": {
+        "title": "Compare the code",
+        "description": "The controller shows this code in its panel under Settings → Home Assistant:\n\n**{code}**\n\nContinue only if the code in the panel is exactly the same."
+      },
+      "credentials": {
+        "title": "Sign in as an administrator",
+        "description": "Enter the user name and password of an administrator of the controller. They are used once to make a key and are not stored.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the controller.",
+      "not_ready": "The controller has just started. Try again in a minute.",
+      "rate_limited": "Too many attempts. Wait a moment and try again.",
+      "not_enabled": "The native API is turned off. Turn it on in the controller's panel.",
+      "https_required": "Use the controller's HTTPS port.",
+      "certificate": "The controller's certificate does not check. If you installed your own certificate, enter the name from it as the host.",
+      "invalid_host": "This is not a valid address.",
+      "invalid_auth": "The user name or password was refused.",
+      "not_admin": "This account is not an administrator."
+    },
+    "abort": {
+      "already_configured": "This controller is already added.",
+      "untrusted": "The controller could not be trusted, and nothing was sent to it.",
+      "unsupported_version": "The controller does not speak this integration's protocol version. Update the boneIO Black application on the controller, or this integration."
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "Cannot connect to the controller: {error}"
