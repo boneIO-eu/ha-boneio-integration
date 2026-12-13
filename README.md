@@ -29,8 +29,7 @@ Each controller is its own entry. When one is added and others have been discove
 
 - One device per controller, the devices reached through it (Modbus, CAN input module) and a device for each output, input and so on.
 - When a device is first added, its area is taken from the controller.
-- Platforms in this version: switch, light, cover, valve, binary sensor, sensor, number, select, button, event, update, climate and water heater.
-- Not supported yet: alarm control panel.
+- Platforms in this version: switch, light, cover, valve, binary sensor, sensor, number, select, button, event, update, climate, water heater and alarm control panel.
 
 ## MQTT discovery
 

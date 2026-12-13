@@ -17,6 +17,7 @@ from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, unsupported_version_issue_id
 
 PLATFORMS = [
+    Platform.ALARM_CONTROL_PANEL,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CLIMATE,

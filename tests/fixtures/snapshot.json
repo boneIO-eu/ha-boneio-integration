@@ -474,6 +474,22 @@
       "available": true
     },
     {
+      "id": "boneio_blk_test01_alarmcontrolpanelhouse",
+      "platform": "alarm_control_panel",
+      "device": "blk_test01",
+      "name": "House",
+      "source": "modbus",
+      "dynamic": false,
+      "area": null,
+      "commands": ["arm_home", "arm_away", "arm_night", "trigger", "disarm"],
+      "supported_features": ["arm_home", "arm_away", "arm_night", "trigger", "vacation"],
+      "code_required": true,
+      "code_arm_required": false,
+      "code_disarm_required": true,
+      "state": {"state": "disarmed"},
+      "available": true
+    },
+    {
       "id": "boneio_blk_test01_buttonrestart",
       "platform": "button",
       "device": "blk_test01",
