@@ -10,6 +10,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 
 from .const import DOMAIN
@@ -60,6 +61,11 @@ def device_info(hub: BoneIOHub, device: aioboneio.Device) -> DeviceInfo | ChildD
     return info
 
 
+def _area_known(hub: BoneIOHub, device: aioboneio.Device) -> bool:
+    """Whether ``device`` is in no area or in one the controller has announced already."""
+    return device.area is None or device.area in hub.client.areas
+
+
 def _area_id(hub: BoneIOHub, device: aioboneio.Device) -> str | None:
     """The id of the Home Assistant area for ``device``'s area, creating the area when it is missing."""
     area = hub.client.areas.get(device.area or "")
@@ -92,9 +98,11 @@ def _register(hub: BoneIOHub, device: aioboneio.Device) -> dr.AnyDeviceEntry:
     else:
         registered = registry.async_get_or_create(config_entry_id=entry_id, **info)
     hub.device_ids[device.id] = registered.id
-    if new and device.area is not None:
-        _write_area(hub, device, registered)
-    hub.seen_areas[device.id] = device.area
+    # An area not announced yet is neither written nor seen, so it is written once it is announced.
+    if _area_known(hub, device):
+        if new and device.area is not None:
+            _write_area(hub, device, registered)
+        hub.seen_areas[device.id] = device.area
     return registered
 
 
@@ -125,11 +133,34 @@ def async_register_devices(hub: BoneIOHub) -> None:
 
 @callback
 def async_device_updated(hub: BoneIOHub, device: aioboneio.Device) -> None:
-    """Take a device the controller changed: its name and details always, its area only when it moved."""
-    moved = device.id in hub.device_ids and device.area != hub.seen_areas.get(device.id)
+    """Take a device the controller changed: its name and details always, its area only when it moved.
+
+    A move into an area not announced yet waits for that area.
+    """
+    moved = device.id in hub.device_ids and device.area != hub.seen_areas.get(device.id) and _area_known(hub, device)
     try:
         registered = _register(hub, device)
         if moved:
             _write_area(hub, device, registered)
     except Exception:
         _LOGGER.exception("Cannot register the device %s", device.id)
+
+
+@callback
+def async_areas_changed(hub: BoneIOHub) -> None:
+    """Move the devices whose area was not announced yet when they were put in it."""
+    for device in list(hub.client.devices.values()):
+        if device.id in hub.device_ids and device.area != hub.seen_areas.get(device.id):
+            async_device_updated(hub, device)
+
+
+@callback
+def async_remove_empty_child(hub: BoneIOHub, device_id: str) -> None:
+    """Remove the child device ``device_id`` from the registry once no entity in the registry is on it."""
+    registry = dr.async_get(hub.hass)
+    child = registry.async_get_child_device_by_identifier((DOMAIN, device_id), hub.entry.entry_id)
+    if child is None or er.async_entries_for_device(er.async_get(hub.hass), child.id, include_disabled_entities=True):
+        return
+    registry.async_remove_device(child.id)
+    hub.device_ids.pop(device_id, None)
+    hub.seen_areas.pop(device_id, None)

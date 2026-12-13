@@ -8,11 +8,15 @@ from typing import TYPE_CHECKING
 
 import aioboneio
 from aioboneio import (
+    AreasChanged,
     BoneIOError,
     Client,
     Connected,
     DeviceUpdated,
     Disconnected,
+    EntityAdded,
+    EntityRemoved,
+    EntityUpdated,
     EventFired,
     InvalidAuth,
     Message,
@@ -23,11 +27,12 @@ from aioboneio import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
-from .devices import async_device_updated, async_register_devices
+from .devices import async_areas_changed, async_device_updated, async_register_devices, async_remove_empty_child
 
 if TYPE_CHECKING:
     from .entity import BoneIOEntity
@@ -45,6 +50,10 @@ class BoneIOHub:
     """Follows one controller through its client and keeps its entities' states written.
 
     ``objects`` holds the entities while they are added to Home Assistant, by entity id.
+
+    A registry entry is deleted only when the controller, while ready, reports a static entity removed or moved to
+    another platform. An entity that is just missing from a snapshot loses its object
+    and keeps its entry, so it comes back with the same entry when the controller reports it again.
     """
 
     def __init__(self, hass: HomeAssistant, entry: BoneIOConfigEntry, client: Client) -> None:
@@ -54,6 +63,10 @@ class BoneIOHub:
         # The controller's effective serial, from its hello once started.
         self.serial = ""
         self.objects: dict[str, BoneIOEntity] = {}
+        # By entity id: the description the entity was last seen with and the object handed to Home Assistant for it,
+        # also one never added because the user disabled the entity. An entity gets one object until it is gone
+        # from the controller or the user deletes it in Home Assistant.
+        self.handed: dict[str, tuple[aioboneio.Entity, BoneIOEntity]] = {}
         # Controller device id to device registry id, and the area each device last had on the controller.
         self.device_ids: dict[str, str] = {}
         self.seen_areas: dict[str, str | None] = {}
@@ -120,17 +133,25 @@ class BoneIOHub:
         def add_new() -> None:
             new = []
             for description in self.client.entities.values():
-                if description.platform != platform or description.id in self.objects:
+                if description.platform != platform or description.id in self.handed:
                     continue
                 try:
-                    new.append(factory(self, description))
+                    entity = factory(self, description)
                 except Exception:
                     _LOGGER.exception("Cannot make the %s entity %s", platform, description.id)
+                    continue
+                self.handed[description.id] = (description, entity)
+                new.append(entity)
             if new:
                 add(new)
 
         add_new()
         self._adders.append(add_new)
+
+    def handed_object(self, entity_id: str) -> BoneIOEntity | None:
+        """The object that stands for ``entity_id`` in Home Assistant, added or not."""
+        handed = self.handed.get(entity_id)
+        return handed[1] if handed is not None else None
 
     @callback
     def _on_message(self, message: Message) -> None:
@@ -144,9 +165,22 @@ class BoneIOHub:
             return
         if isinstance(message, DeviceUpdated):
             async_device_updated(self, message.device)
+            for entity in list(self.objects.values()):
+                if entity.data.device == message.device.id:
+                    self._write(entity)
+            return
+        if isinstance(message, AreasChanged):
+            async_areas_changed(self)
+            return
+        if isinstance(message, EntityRemoved):
+            self._entity_removed(message.entity_id)
+            return
+        if isinstance(message, EntityAdded | EntityUpdated):
+            self._entity_announced(message.entity)
             return
         if isinstance(message, SnapshotLoaded):
             async_register_devices(self)
+            self._drop_missing()
         if isinstance(message, Connected | SnapshotLoaded | Disconnected):
             for entity in list(self.objects.values()):
                 self._write(entity)
@@ -156,6 +190,57 @@ class BoneIOHub:
         elif isinstance(message, Disconnected) and not message.retrying and message.error is not None:
             # The client gave up: setting the entry up again shows why, through the errors of start().
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+
+    def _entity_announced(self, description: aioboneio.Entity) -> None:
+        """Show an entity added or changed: on its object, or on a new one when it is new or moved platform."""
+        if description.device in self.client.devices and description.device not in self.device_ids:
+            async_register_devices(self)
+        if (handed := self.handed.get(description.id)) is not None:
+            last, entity = handed
+            if last.platform == description.platform:
+                self.handed[description.id] = (description, entity)
+                if (loaded := self.objects.get(description.id)) is not None:
+                    self._write(loaded)
+            else:
+                # The old entry gives way to the entity on its new platform, under the same rule as a removal.
+                del self.handed[description.id]
+                if last.dynamic or not self.client.ready or not self._remove_registry_entry(last):
+                    self._drop(description.id, entity)
+        for add_new in self._adders:
+            add_new()
+
+    def _entity_removed(self, entity_id: str) -> None:
+        """Delete a static entity the controller removed while ready; of any other only the object goes."""
+        if (handed := self.handed.pop(entity_id, None)) is None:
+            return
+        last, entity = handed
+        if not last.dynamic and self.client.ready and self._remove_registry_entry(last):
+            async_remove_empty_child(self, last.device)
+            return
+        self._drop(entity_id, entity)
+
+    def _drop_missing(self) -> None:
+        """Drop the objects of entities missing from the snapshot, or now on another platform; entries stay."""
+        for entity_id, (last, entity) in list(self.handed.items()):
+            current = self.client.entities.get(entity_id)
+            if current is not None and current.platform == last.platform:
+                self.handed[entity_id] = (current, entity)
+                continue
+            del self.handed[entity_id]
+            self._drop(entity_id, entity)
+
+    def _remove_registry_entry(self, description: aioboneio.Entity) -> bool:
+        """Delete the entity's registry entry, if it has one; Home Assistant then removes its object itself."""
+        registry = er.async_get(self.hass)
+        if (registered := registry.async_get_entity_id(description.platform, DOMAIN, description.id)) is None:
+            return False
+        registry.async_remove(registered)
+        return True
+
+    def _drop(self, entity_id: str, entity: BoneIOEntity) -> None:
+        """Remove the object from Home Assistant, which shows the entity unavailable from its registry entry."""
+        if self.objects.get(entity_id) is entity:
+            self.hass.async_create_task(entity.async_remove())
 
     @staticmethod
     def _write(entity: BoneIOEntity) -> None:

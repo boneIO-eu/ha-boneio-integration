@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from aioboneio import DeviceUpdated, SnapshotLoaded
+from aioboneio import Area, AreasChanged, DeviceUpdated, SnapshotLoaded
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
@@ -147,6 +147,23 @@ async def test_device_updated_with_null_area_clears_a_child(
     entry, fake = await setup_integration()
     fake.push(DeviceUpdated(device=replace(fake.devices[BLIND], area=None)))
     assert registered(hass, entry, BLIND).area_id is None
+
+
+async def test_area_unknown_yet_is_not_cleared(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    fake.push(DeviceUpdated(device=replace(fake.devices[BLIND], area="attic")))
+    assert area_name(hass, registered(hass, entry, BLIND)) == "Salon"
+    assert entry.runtime_data.seen_areas[BLIND] == "salon"
+
+
+async def test_device_moves_once_its_new_area_is_announced(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    fake.push(DeviceUpdated(device=replace(fake.devices[BLIND], area="attic")))
+    fake.push(AreasChanged(areas=(*fake.areas.values(), Area(id="attic", name="Attic"))))
+    assert area_name(hass, registered(hass, entry, BLIND)) == "Attic"
+    assert area_name(hass, registered(hass, entry, LAMP)) is None
 
 
 async def test_unknown_kind_is_a_via_device(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:

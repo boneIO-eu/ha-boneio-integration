@@ -94,7 +94,18 @@ class BoneIOEntity(Entity):
         return device_info(self.hub, device)
 
     async def async_added_to_hass(self) -> None:
-        self.hub.objects[self._description.id] = self
+        entity_id = self._description.id
+        if self.hub.handed_object(entity_id) is not self:
+            # The entity went away on the controller while Home Assistant was adding this object.
+            # Not eager: the removal must run after Home Assistant has finished adding.
+            self.hass.async_create_task(self.async_remove(), eager_start=False)
+            return
+        self.hub.objects[entity_id] = self
+
+    async def async_removed_from_registry(self) -> None:
+        # The user deleted the entity: announced again, it gets a new object.
+        if self.hub.handed_object(self._description.id) is self:
+            del self.hub.handed[self._description.id]
 
     async def async_will_remove_from_hass(self) -> None:
         if self.hub.objects.get(self._description.id) is self:
