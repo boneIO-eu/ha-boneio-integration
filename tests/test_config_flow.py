@@ -208,7 +208,7 @@ async def test_no_hello_after_the_key_aborts_naming_it(hass: HomeAssistant, mock
     assert mocks.create.await_count == 1
 
 
-async def test_a_failed_fetch_leaves_nooffer(hass: HomeAssistant, mocks: Mocks) -> None:
+async def test_a_failed_fetch_leaves_no_offer(hass: HomeAssistant, mocks: Mocks) -> None:
     result = await _start(hass, ADDRESS)
     mocks.fetch.side_effect = CannotConnect()
     flow = hass.config_entries.flow._progress[result["flow_id"]]

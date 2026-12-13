@@ -7,6 +7,7 @@ from dataclasses import replace
 from ipaddress import ip_address
 from typing import Any
 
+from aioboneio import CannotConnect, CertificateError
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -148,8 +149,6 @@ async def test_wrong_device_aborts_naming_the_key(hass: HomeAssistant, mocks: Mo
 
 
 async def test_confirm_shows_pairing_errors_and_goes_on(hass: HomeAssistant, mocks: Mocks) -> None:
-    from aioboneio import CannotConnect
-
     mocks.fetch.side_effect = CannotConnect("down")
     result = await _discover(hass, info())
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -171,5 +170,54 @@ async def test_next_flow_points_at_the_other_discovered(hass: HomeAssistant, moc
 
     mocks.client.hello = replace(HELLO, serial="blk_new02", name="Garage")
     result = await _finish(hass, second)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "next_flow" not in result
+
+
+async def test_announcement_with_the_stored_address_changes_nothing(hass: HomeAssistant, mocks: Mocks) -> None:
+    entry = _entry("pinned", host="192.168.1.50")
+    entry.add_to_hass(hass)
+    before = dict(entry.data)
+    result = await _discover(hass, info())
+    assert result["reason"] == "already_configured"
+    assert dict(entry.data) == before
+
+
+async def test_ignored_controller_stays_ignored(hass: HomeAssistant, mocks: Mocks) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="blk_new01", source=config_entries.SOURCE_IGNORE, data={})
+    entry.add_to_hass(hass)
+    result = await _discover(hass, info())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert dict(entry.data) == {}
+
+
+async def test_certificate_error_by_address_aborts(hass: HomeAssistant, mocks: Mocks) -> None:
+    mocks.fetch.side_effect = CertificateError("bad")
+    result = await _discover(hass, info())
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "certificate_by_address"
+    assert mocks.create.await_count == 0
+
+
+async def test_manual_add_beats_a_waiting_discovery(hass: HomeAssistant, mocks: Mocks) -> None:
+    same = await _discover(hass, info())
+    other = await _discover(hass, info(serial="blk_new02", host="192.168.1.51", name="Garage"))
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"host": "ctl.local", "port": 8443})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["next_flow"] == (config_entries.FlowType.CONFIG_FLOW, other["flow_id"])
+    assert same["flow_id"] not in [f["flow_id"] for f in hass.config_entries.flow.async_progress()]
+
+
+async def test_manual_add_with_only_its_own_discovery_has_no_next_flow(hass: HomeAssistant, mocks: Mocks) -> None:
+    await _discover(hass, info())
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"host": "ctl.local", "port": 8443})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "next_flow" not in result

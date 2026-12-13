@@ -95,7 +95,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = await self.async_set_unique_id(serial)
         # A hostname entry's certificate is checked against the name it was added under, so an address
         # must not replace it; a pinned one is checked against its stored authority, whatever the address.
-        moved = {CONF_HOST: host, CONF_PORT: port} if entry and entry.data[CONF_TRUST] == "pinned" else None
+        moved = {CONF_HOST: host, CONF_PORT: port} if entry and entry.data.get(CONF_TRUST) == "pinned" else None
         self._abort_if_unique_id_configured(updates=moved)
         self._discovered = (host, port, serial)
         placeholders = {"name": properties.get("name") or serial, "serial": serial}
@@ -111,6 +111,8 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             result = await self._async_pair(host, port)
+            if result == "certificate":
+                return self.async_abort(reason="certificate_by_address")
             if not isinstance(result, str):
                 return result
             errors["base"] = result
@@ -205,10 +207,13 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="key_left_cannot_connect", description_placeholders=left)
         if self._discovered is not None and hello.serial != self._discovered[2]:
             return self.async_abort(reason="wrong_device", description_placeholders=left)
-        await self.async_set_unique_id(hello.serial)
+        # A discovery of this controller still waiting is ended by HA when the entry is created.
+        await self.async_set_unique_id(hello.serial, raise_on_progress=False)
         self._abort_if_unique_id_configured(error="key_left_already_configured", description_placeholders=left)
         waiting = [
-            flow["flow_id"] for flow in self._async_in_progress() if flow["context"].get("source") == SOURCE_ZEROCONF
+            flow["flow_id"]
+            for flow in self._async_in_progress()
+            if flow["context"].get("source") == SOURCE_ZEROCONF and flow["context"].get("unique_id") != hello.serial
         ]
         return self.async_create_entry(
             title=hello.name,

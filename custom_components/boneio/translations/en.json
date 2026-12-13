@@ -46,6 +46,7 @@
       "https_required": "The controller announces only its plain HTTP port. Add it by its HTTPS address instead.",
       "invalid_discovery": "The controller's announcement does not say which controller it is.",
       "wrong_device": "A different controller answered at this address. A key named {name} was made on it and was not used. Remove it in that controller's panel under Settings → Home Assistant.",
+      "certificate_by_address": "The controller's certificate does not check for the address it was found at, and nothing was sent to it. Add the controller by hand, with the name from its certificate as the host.",
       "untrusted": "The controller could not be trusted, and nothing was sent to it.",
       "unsupported_version": "The controller does not speak this integration's protocol version. Update the boneIO Black application on the controller, or this integration.",
       "key_left_cannot_connect": "Could not connect with the new key. Try again later. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
