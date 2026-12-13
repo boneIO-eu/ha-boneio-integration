@@ -356,3 +356,43 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if offer is None or (offer is not self._confirmed and not same_authority(offer, self._get_reauth_entry().data)):
             return self.async_abort(reason="untrusted")
         return await self._async_credentials("reauth_credentials", offer, user_input)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Change the address the entry reaches its controller at.
+
+        Never asks for a password: it connects with the entry's own key, so the offer must carry the entry's trust and
+        authority. Every submit fetches its own offer, as the address may differ from the last one. The entry changes
+        only once the controller answering has the entry's serial.
+        """
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host, port = user_input[CONF_HOST].strip(), user_input[CONF_PORT]
+            offer = await self._async_offer(host, port)
+            if offer == "untrusted":
+                return self.async_abort(reason="untrusted")
+            if isinstance(offer, str):
+                errors["base"] = offer
+            elif not same_authority(offer, entry.data):
+                errors["base"] = "authority_differs"
+            else:
+                try:
+                    hello = await self._async_hello(
+                        async_get_clientsession(self.hass), offer, Key.from_dict(entry.data[CONF_KEY])
+                    )
+                except InvalidAuth:
+                    errors["base"] = "invalid_auth_reconfigure"
+                except BoneIOError as err:
+                    errors["base"] = _retry_error(err) or "cannot_connect"
+                else:
+                    await self.async_set_unique_id(hello.serial)
+                    self._abort_if_unique_id_mismatch(reason="wrong_device")
+                    return self.async_update_reload_and_abort(entry, data_updates={CONF_HOST: host, CONF_PORT: port})
+        schema = probatio.Schema({probatio.Required(CONF_HOST): str, probatio.Required(CONF_PORT): int})
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, user_input or {CONF_HOST: entry.data[CONF_HOST], CONF_PORT: entry.data[CONF_PORT]}
+            ),
+            errors=errors,
+        )

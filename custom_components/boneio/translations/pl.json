@@ -63,6 +63,14 @@
           "username": "User name",
           "password": "Password"
         }
+      },
+      "reconfigure": {
+        "title": "Change the controller's address",
+        "description": "Enter the new address of the controller. It must be the same controller, reached with the key Home Assistant already has.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
       }
     },
     "error": {
@@ -76,7 +84,9 @@
       "invalid_host": "To nie jest prawidłowy adres.",
       "invalid_auth": "Nazwa użytkownika lub hasło zostały odrzucone.",
       "not_admin": "To konto nie jest kontem administratora.",
-      "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks."
+      "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks.",
+      "authority_differs": "This is another controller, or its certificate changed. Use re-authentication instead.",
+      "invalid_auth_reconfigure": "The controller refused the key Home Assistant has. Use re-authentication instead."
     },
     "abort": {
       "already_configured": "Sterownik jest już skonfigurowany.",
@@ -90,7 +100,8 @@
       "key_left_cannot_connect": "Nie można połączyć się przy użyciu nowego klucza API. Spróbuj ponownie później. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "key_left_unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
-      "reauth_successful": "Re-authenticated. The controller is connected with a new key."
+      "reauth_successful": "Re-authenticated. The controller is connected with a new key.",
+      "reconfigure_successful": "The controller's address was changed."
     }
   },
   "exceptions": {
@@ -117,6 +128,14 @@
     "unsupported_version": {
       "title": "{name} wymaga aktualizacji",
       "description": "Sterownik boneIO Black {name} nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację, a następnie przeładuj wpis."
+    },
+    "api_refused": {
+      "title": "{name} refuses the native API",
+      "description": "The boneIO Black controller {name} refuses the native API (reason: {code}). Turn the native API on in the controller's panel."
+    },
+    "api_https_required": {
+      "title": "{name} needs its HTTPS port",
+      "description": "The boneIO Black controller {name} refuses the connection (reason: {code}). Change its address to the controller's HTTPS port."
     }
   }
 }

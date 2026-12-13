@@ -20,6 +20,7 @@ from aioboneio import (
     EntityRemoved,
     EntityUpdated,
     EventFired,
+    Forbidden,
     InvalidAuth,
     Message,
     PairingOffer,
@@ -51,6 +52,10 @@ type BoneIOConfigEntry = ConfigEntry[BoneIOHub]
 
 def unsupported_version_issue_id(entry: ConfigEntry) -> str:
     return f"unsupported_version_{entry.entry_id}"
+
+
+def api_refused_issue_id(entry: ConfigEntry) -> str:
+    return f"api_refused_{entry.entry_id}"
 
 
 def same_authority(offer: PairingOffer, data: Mapping[str, Any]) -> bool:
@@ -96,6 +101,18 @@ class BoneIOHub:
     def _issue_id(self) -> str:
         return unsupported_version_issue_id(self.entry)
 
+    def _report_refused(self, err: Forbidden) -> None:
+        """Raise the repair issue for a controller that refuses the native API; ``code`` is its reason."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            api_refused_issue_id(self.entry),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="api_https_required" if err.code == "https_required" else "api_refused",
+            translation_placeholders={"name": self.entry.title, "code": err.code or "unknown"},
+        )
+
     async def async_start(self) -> None:
         """Connect and load the controller's picture, then follow it.
 
@@ -132,12 +149,15 @@ class BoneIOHub:
                 translation_domain=DOMAIN, translation_key="unsupported_version", translation_placeholders=placeholders
             ) from err
         except BoneIOError as err:
+            if isinstance(err, Forbidden):
+                self._report_refused(err)
             raise ConfigEntryNotReady(
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+        ir.async_delete_issue(self.hass, DOMAIN, api_refused_issue_id(self.entry))
         assert self.client.hello is not None
         self.serial = self.client.hello.serial
         self._unlisten = self.client.listen(self._on_message)
@@ -244,6 +264,11 @@ class BoneIOHub:
         if isinstance(message, SnapshotLoaded):
             async_register_devices(self)
             self._drop_missing()
+        if isinstance(message, Connected):
+            ir.async_delete_issue(self.hass, DOMAIN, api_refused_issue_id(self.entry))
+        elif isinstance(message, Disconnected) and isinstance(message.error, Forbidden):
+            # The client keeps asking now and then, so no reload follows: the issue stays until it connects.
+            self._report_refused(message.error)
         if isinstance(message, Connected | SnapshotLoaded | Disconnected):
             for entity in list(self.objects.values()):
                 self._write(entity)

@@ -63,6 +63,14 @@
           "username": "User name",
           "password": "Password"
         }
+      },
+      "reconfigure": {
+        "title": "Change the controller's address",
+        "description": "Enter the new address of the controller. It must be the same controller, reached with the key Home Assistant already has.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
       }
     },
     "error": {
@@ -76,7 +84,9 @@
       "invalid_host": "This is not a valid address.",
       "invalid_auth": "The user name or password was refused.",
       "not_admin": "This account is not an administrator.",
-      "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks."
+      "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks.",
+      "authority_differs": "This is another controller, or its certificate changed. Use re-authentication instead.",
+      "invalid_auth_reconfigure": "The controller refused the key Home Assistant has. Use re-authentication instead."
     },
     "abort": {
       "already_configured": "This controller is already added.",
@@ -90,7 +100,8 @@
       "key_left_cannot_connect": "Could not connect with the new key. Try again later. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
       "key_left_unsupported_version": "The controller does not speak this integration's protocol version. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
       "key_left_already_configured": "This controller is already added. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
-      "reauth_successful": "Re-authenticated. The controller is connected with a new key."
+      "reauth_successful": "Re-authenticated. The controller is connected with a new key.",
+      "reconfigure_successful": "The controller's address was changed."
     }
   },
   "exceptions": {
@@ -117,6 +128,14 @@
     "unsupported_version": {
       "title": "{name} needs an update",
       "description": "The boneIO Black controller {name} does not speak the protocol version of this integration. Update the boneIO Black application on the controller, or update this integration, then reload the entry."
+    },
+    "api_refused": {
+      "title": "{name} refuses the native API",
+      "description": "The boneIO Black controller {name} refuses the native API (reason: {code}). Turn the native API on in the controller's panel."
+    },
+    "api_https_required": {
+      "title": "{name} needs its HTTPS port",
+      "description": "The boneIO Black controller {name} refuses the connection (reason: {code}). Change its address to the controller's HTTPS port."
     }
   }
 }
