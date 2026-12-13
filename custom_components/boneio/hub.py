@@ -13,6 +13,7 @@ from aioboneio import (
     Connected,
     DeviceUpdated,
     Disconnected,
+    EventFired,
     InvalidAuth,
     Message,
     SnapshotLoaded,
@@ -136,6 +137,10 @@ class BoneIOHub:
         if isinstance(message, StateChanged):
             if (changed := self.objects.get(message.entity.id)) is not None:
                 self._write(changed)
+            return
+        if isinstance(message, EventFired):
+            if (fire := getattr(self.objects.get(message.entity_id), "async_fire", None)) is not None:
+                self.hass.async_create_task(fire(message.event_type, message.attributes))
             return
         if isinstance(message, DeviceUpdated):
             async_device_updated(self, message.device)

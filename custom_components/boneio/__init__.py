@@ -16,7 +16,18 @@ from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
 from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, unsupported_version_issue_id
 
-PLATFORMS = [Platform.COVER, Platform.LIGHT, Platform.SWITCH, Platform.VALVE]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.COVER,
+    Platform.EVENT,
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.UPDATE,
+    Platform.VALVE,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bool:
