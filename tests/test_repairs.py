@@ -1,10 +1,12 @@
 """The repair that removes the entities a controller no longer reports."""
 
 from typing import Any
+from unittest.mock import patch
 
 from aioboneio import ControllerReady, Device, Disconnected, Entity, EntityAdded
 from homeassistant import data_entry_flow
 from homeassistant.components.repairs.issue_handler import RepairsFlowManager
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -106,7 +108,10 @@ async def test_fix_removes_the_entries_and_the_emptied_device(
     entry, fake = await setup_integration()
     registry = dr.async_get(hass)
     stray = registry.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"{SERIAL}_gone")})
+    entry.runtime_data.device_ids[f"{SERIAL}_gone"] = stray.id
+    entry.runtime_data.seen_areas[f"{SERIAL}_gone"] = None
     lose(fake, *OUT1)
+    fake._devices.pop(f"{SERIAL}_output_out1")
     fake.push(ControllerReady())
     await hass.async_block_till_done()
     shown = await start_fix(hass, entry.entry_id)
@@ -118,6 +123,8 @@ async def test_fix_removes_the_entries_and_the_emptied_device(
     assert entry_ids(hass, OUT1) == []
     assert registry.async_get_child_device_by_identifier((DOMAIN, f"{SERIAL}_output_out1"), entry.entry_id) is None
     assert registry.async_get(stray.id) is None
+    assert f"{SERIAL}_gone" not in entry.runtime_data.device_ids
+    assert f"{SERIAL}_gone" not in entry.runtime_data.seen_areas
     # What the controller still reports stays, a CAN slave's device too.
     assert registry.async_get_device_by_identifier((DOMAIN, f"{SERIAL}_can_s1"), entry.entry_id) is not None
     assert entry_ids(hass, [CAN_LIGHT, SENSOR]) != []
@@ -197,3 +204,40 @@ async def test_issue_goes_with_the_entry(hass: HomeAssistant, setup_integration:
     assert issue(hass, entry.entry_id) is not None
     await async_remove_entry(hass, entry)
     assert issue(hass, entry.entry_id) is None
+
+
+async def test_fix_removes_only_what_it_showed(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, fake = await setup_integration()
+    lose(fake, *OUT1)
+    fake.push(ControllerReady())
+    await hass.async_block_till_done()
+    shown = await start_fix(hass, entry.entry_id)
+    lose(fake, *OUT1, SENSOR)
+    done = await confirm(hass, shown["flow_id"])
+    assert done["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert entry_ids(hass, OUT1) == []
+    assert entry_ids(hass, [SENSOR]) == [SENSOR]
+
+
+async def test_fix_keeps_a_device_the_controller_still_reports(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    device_id = f"{SERIAL}_output_out1"
+    assert device_id in fake.devices
+    lose(fake, *OUT1)
+    fake.push(ControllerReady())
+    await hass.async_block_till_done()
+    shown = await start_fix(hass, entry.entry_id)
+    await confirm(hass, shown["flow_id"])
+    assert entry_ids(hass, OUT1) == []
+    assert dr.async_get(hass).async_get_child_device_by_identifier((DOMAIN, device_id), entry.entry_id) is not None
+    assert device_id in entry.runtime_data.device_ids
+
+
+async def test_failing_count_at_setup_does_not_fail_the_entry(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    with patch("custom_components.boneio.hub.async_update_stale_issue", side_effect=RuntimeError("boom")):
+        entry, _ = await setup_integration()
+    assert entry.state is ConfigEntryState.LOADED

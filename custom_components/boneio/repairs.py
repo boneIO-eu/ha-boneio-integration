@@ -93,7 +93,7 @@ def _remove_stale(hub: BoneIOHub, stale: list[er.RegistryEntry]) -> None:
     for registry_id in on_devices:
         if isinstance(child := devices.async_get(registry_id), dr.ChildDeviceEntry):
             for domain, identifier in child.identifiers:
-                if domain == DOMAIN:
+                if domain == DOMAIN and identifier not in hub.client.devices:
                     async_remove_empty_child(hub, identifier)
     for device in dr.async_entries_for_config_entry(devices, hub.entry.entry_id):
         if (
@@ -103,6 +103,10 @@ def _remove_stale(hub: BoneIOHub, stale: list[er.RegistryEntry]) -> None:
             and not dr.async_entries_for_parent_device(devices, device.id)
         ):
             devices.async_remove_device(device.id)
+            for domain, identifier in device.identifiers:
+                if domain == DOMAIN:
+                    hub.device_ids.pop(identifier, None)
+                    hub.seen_areas.pop(identifier, None)
 
 
 class StaleEntitiesRepairFlow(RepairsFlow):
@@ -110,6 +114,8 @@ class StaleEntitiesRepairFlow(RepairsFlow):
 
     def __init__(self, entry_id: str) -> None:
         self.entry_id = entry_id
+        # The registry ids of the entities the form listed; only those can be removed.
+        self.shown: set[str] = set()
 
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         return await self.async_step_confirm()
@@ -117,8 +123,8 @@ class StaleEntitiesRepairFlow(RepairsFlow):
     async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         """Show the entities, or remove them once confirmed.
 
-        The list is made again at every call, with no await between it and the removal, so only what the controller
-        reports missing at that moment goes, and nothing while it is disconnected or not ready.
+        The list is made again at every call, with no await between it and the removal, so only what was shown and
+        the controller still reports missing at that moment goes, and nothing while it is disconnected or not ready.
         """
         entry = self.hass.config_entries.async_get_entry(self.entry_id)
         if entry is None or entry.state is not ConfigEntryState.LOADED:
@@ -127,9 +133,12 @@ class StaleEntitiesRepairFlow(RepairsFlow):
         if not (hub.client.connected and hub.client.ready):
             return self.async_abort(reason="not_ready")
         stale = stale_entities(hub)
-        if user_input is not None or not stale:
-            _remove_stale(hub, stale)
+        if user_input is not None:
+            _remove_stale(hub, [entity for entity in stale if entity.id in self.shown])
             return self.async_create_entry(data={})
+        if not stale:
+            return self.async_create_entry(data={})
+        self.shown = {entity.id for entity in stale}
         names = sorted(entity.name or entity.original_name or entity.entity_id for entity in stale)
         more = len(names) - MAX_LISTED
         return self.async_show_form(

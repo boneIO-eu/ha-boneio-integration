@@ -258,7 +258,10 @@ class BoneIOHub:
         """Note that every platform has had its setup, so a platform without an adder is really unsupported."""
         self._platforms_ready = True
         self._report_skipped()
-        async_update_stale_issue(self)
+        try:
+            async_update_stale_issue(self)
+        except Exception:
+            _LOGGER.exception("Cannot count the stale entities")
 
     def _report_skipped(self) -> None:
         """Log once per platform the entities whose platform this integration has no adder for."""
