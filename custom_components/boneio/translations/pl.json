@@ -27,6 +27,30 @@
           "username": "Nazwa użytkownika",
           "password": "Hasło"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate {name}",
+        "description": "The controller's pairing details could not be fetched from its address. Submit to try again."
+      },
+      "reauth_code": {
+        "title": "The controller's authority changed",
+        "description": "{name} no longer vouches for itself with the certificate authority Home Assistant knows. Its code was:\n\n**{old_code}**\n\nThe controller now offers a new authority, whose code is:\n\n**{new_code}**\n\nThe controller makes a new authority when its host name changes or its system is installed afresh. Continue only if the controller's panel shows exactly the new code under Settings → Home Assistant; otherwise something else may answer at its address."
+      },
+      "reauth_code_new_only": {
+        "title": "The controller's certificate changed",
+        "description": "{name} no longer serves the certificate its owner installed, and now vouches for itself with its own certificate authority. The controller shows this code in its panel under Settings → Home Assistant:\n\n**{new_code}**\n\nContinue only if the code in the panel is exactly the same."
+      },
+      "reauth_code_old_only": {
+        "title": "The controller's certificate changed",
+        "description": "{name} no longer vouches for itself with its own certificate authority (code **{old_code}**), and now serves a certificate checked against the system's authorities, as when its owner installs one. Continue only if you know such a certificate was installed on the controller."
+      },
+      "reauth_credentials": {
+        "title": "Sign in to {name} again",
+        "description": "Enter the user name and password of an administrator of the controller. They are used once to make a new key and are not stored.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -51,7 +75,8 @@
       "unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację.",
       "key_left_cannot_connect": "Nie można połączyć się przy użyciu nowego klucza API. Spróbuj ponownie później. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "key_left_unsupported_version": "Sterownik nie obsługuje wersji protokołu tej integracji. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
-      "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant."
+      "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
+      "reauth_successful": "Re-authenticated. The controller is connected with a new key."
     }
   },
   "exceptions": {
@@ -59,7 +84,10 @@
       "message": "Nie można połączyć się ze sterownikiem: {error}"
     },
     "invalid_auth": {
-      "message": "Sterownik odrzucił klucz API. Usuń ten wpis i dodaj sterownik ponownie."
+      "message": "The controller refused the key. Re-authenticate to make a new one."
+    },
+    "authority_changed": {
+      "message": "The controller's certificate authority changed. Re-authenticate to compare the old and the new code."
     },
     "unsupported_version": {
       "message": "{name} nie obsługuje wersji protokołu tej integracji. Zaktualizuj aplikację boneIO Black na sterowniku albo tę integrację."

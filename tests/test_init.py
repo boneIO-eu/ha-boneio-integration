@@ -3,7 +3,7 @@
 import logging
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from aioboneio import CannotConnect, Disconnected, InvalidAuth, Key, SnapshotLoaded, UnsupportedVersion
@@ -17,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from custom_components.boneio import async_remove_config_entry_device
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import SetupIntegration, snapshot_for
+from .conftest import SetupIntegration, offer, snapshot_for
 
 
 def entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
@@ -42,15 +42,6 @@ async def test_cannot_connect_retries(hass: HomeAssistant, setup_integration: Se
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_invalid_auth_is_an_error(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
-    entry, fake = await setup_integration()
-    fake.start_error = InvalidAuth("x")
-    await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert not list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
-
-
 async def test_unsupported_version_raises_an_issue(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
     entry, fake = await setup_integration()
     issue_id = f"unsupported_version_{entry.entry_id}"
@@ -73,9 +64,11 @@ async def test_unsupported_version_raises_an_issue(hass: HomeAssistant, setup_in
 async def test_final_disconnect_reloads(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
     entry, fake = await setup_integration()
     fake.start_error = InvalidAuth("x")
-    fake.push(Disconnected(error=InvalidAuth("x"), retrying=False))
-    await hass.async_block_till_done()
+    with patch("custom_components.boneio.config_flow.fetch_pairing", AsyncMock(return_value=offer("hostname"))):
+        fake.push(Disconnected(error=InvalidAuth("x"), retrying=False))
+        await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert len(list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))) == 1
 
 
 async def test_new_key_is_stored_without_reload(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
@@ -194,7 +187,7 @@ async def test_device_can_be_removed_after_failed_setup(
     entry, fake = await setup_integration()
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "blk_test01_can_s1"), entry.entry_id)
     assert device is not None
-    fake.start_error = InvalidAuth("x")
+    fake.start_error = UnsupportedVersion(2, 2)
     await hass.config_entries.async_reload(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert await async_remove_config_entry_device(hass, entry, device)

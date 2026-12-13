@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from collections.abc import Mapping
 from typing import Any
 
 import probatio
@@ -12,6 +13,7 @@ from aioboneio import (
     CertificateError,
     Client,
     Forbidden,
+    Hello,
     InvalidAuth,
     Key,
     NotEnabled,
@@ -20,11 +22,12 @@ from aioboneio import (
     PairingOffer,
     RateLimited,
     UnsupportedVersion,
+    comparison_code,
     create_key,
     fetch_pairing,
 )
 from aiohttp import ClientSession
-from homeassistant.config_entries import SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult, FlowType
+from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult, FlowType
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
@@ -32,6 +35,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.util.ssl import get_default_context
 
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DEFAULT_PORT, DOMAIN
+from .hub import same_authority
 
 # The controller refuses key names longer than this.
 KEY_NAME_LIMIT = 64
@@ -54,6 +58,11 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
     A password is asked for, and a key made with it, only once the controller's certificate is trusted: with
     ``pinned`` trust, after the person confirmed the code the controller's panel shows. The password lives
     only in the call that makes the key.
+
+    Re-authentication pairs again at the entry's address. When the controller offers the authority and trust the
+    entry keeps, the offer's context trusts exactly that authority and only the password is asked for; otherwise the
+    person first compares the old code with the new one. The entry changes only once the controller answering with
+    the new key has the entry's serial.
     """
 
     VERSION = 1
@@ -62,6 +71,8 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         self._offer: PairingOffer | None = None
         # Set by a discovery: the address announced and the serial the controller must answer with.
         self._discovered: tuple[str, int, str] | None = None
+        # Re-authentication: whether the offer's authority is the entry's, or the person confirmed the codes.
+        self._trusted = False
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the controller's address."""
@@ -125,8 +136,20 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         when the controller cannot be trusted.
         """
         self._offer = None
+        offer = await self._async_offer(host, port)
+        if offer == "untrusted":
+            return self.async_abort(reason="untrusted")
+        if isinstance(offer, str):
+            return offer
+        self._offer = offer
+        if offer.trust == "pinned":
+            return await self.async_step_code()
+        return await self.async_step_credentials()
+
+    async def _async_offer(self, host: str, port: int) -> PairingOffer | str:
+        """The controller's pairing offer, or the error code of why there is none; ``untrusted`` ends the flow."""
         try:
-            offer = await fetch_pairing(
+            return await fetch_pairing(
                 async_get_clientsession(self.hass), host, port, system_context=get_default_context()
             )
         except NotEnabled:
@@ -138,15 +161,11 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         except CertificateError:
             return "certificate"
         except PairingError:
-            return self.async_abort(reason="untrusted")
+            return "untrusted"
         except BoneIOError as err:
             return _retry_error(err) or "cannot_connect"
         except ValueError:
             return "invalid_host"
-        self._offer = offer
-        if offer.trust == "pinned":
-            return await self.async_step_code()
-        return await self.async_step_credentials()
 
     async def async_step_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Let the person confirm the code is the one the controller's panel shows."""
@@ -159,6 +178,9 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for an administrator's user name and password and make the key."""
+        return await self._async_credentials("credentials", user_input)
+
+    async def _async_credentials(self, step_id: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
         offer = self._offer
         if offer is None:
             return self.async_abort(reason="untrusted")
@@ -187,24 +209,47 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         suggested = {CONF_USERNAME: user_input[CONF_USERNAME]} if user_input else None
         return self.async_show_form(
-            step_id="credentials", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
+            step_id=step_id, data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
         )
 
-    async def _async_finish(self, session: ClientSession, offer: PairingOffer, key: Key, name: str) -> ConfigFlowResult:
-        """Connect once with the new key and create the entry; every other ending names the key left behind."""
-        left = {"name": name}
+    async def _async_hello(self, session: ClientSession, offer: PairingOffer, key: Key) -> Hello:
+        """Connect once with ``key`` and return the controller's hello.
+
+        Raises:
+            BoneIOError: no connection, or no hello on it; ``UnsupportedVersion`` among them.
+        """
         client = Client(session, offer.host, key, tls=offer.tls, port=offer.port)
         try:
             await client.start()
             hello = client.hello
-        except UnsupportedVersion:
-            return self.async_abort(reason="key_left_unsupported_version", description_placeholders=left)
-        except BoneIOError:
-            hello = None
         finally:
             await client.stop()
         if hello is None:
+            raise CannotConnect("no hello")
+        return hello
+
+    async def _async_finish(self, session: ClientSession, offer: PairingOffer, key: Key, name: str) -> ConfigFlowResult:
+        """Connect once with the new key, then create the entry or, re-authenticating, update it.
+
+        Every other ending names the key left behind.
+        """
+        left = {"name": name}
+        try:
+            hello = await self._async_hello(session, offer, key)
+        except UnsupportedVersion:
+            return self.async_abort(reason="key_left_unsupported_version", description_placeholders=left)
+        except BoneIOError:
             return self.async_abort(reason="key_left_cannot_connect", description_placeholders=left)
+        trust = {
+            CONF_TRUST: offer.trust,
+            CONF_CA: b64encode(offer.ca).decode() if offer.ca is not None else None,
+            CONF_KEY: key.to_dict(),
+        }
+        if self.source == SOURCE_REAUTH:
+            entry = self._get_reauth_entry()
+            if hello.serial != entry.unique_id:
+                return self.async_abort(reason="wrong_device", description_placeholders=left)
+            return self.async_update_reload_and_abort(entry, data_updates=trust)
         if self._discovered is not None and hello.serial != self._discovered[2]:
             return self.async_abort(reason="wrong_device", description_placeholders=left)
         # A discovery of this controller still waiting is ended by HA when the entry is created.
@@ -218,11 +263,58 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=hello.name,
             next_flow=(FlowType.CONFIG_FLOW, waiting[0]) if waiting else None,
-            data={
-                CONF_HOST: offer.host,
-                CONF_PORT: offer.port,
-                CONF_TRUST: offer.trust,
-                CONF_CA: b64encode(offer.ca).decode() if offer.ca is not None else None,
-                CONF_KEY: key.to_dict(),
-            },
+            data={CONF_HOST: offer.host, CONF_PORT: offer.port, **trust},
         )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Pair again with the entry's controller: its key was refused, or its authority changed."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Fetch the offer at the entry's address; a failure is shown on a form that tries again."""
+        data = self._get_reauth_entry().data
+        self._offer, self._trusted = None, False
+        offer = await self._async_offer(data[CONF_HOST], data[CONF_PORT])
+        if offer == "untrusted":
+            return self.async_abort(reason="untrusted")
+        if isinstance(offer, str):
+            return self.async_show_form(step_id="reauth_confirm", errors={"base": offer})
+        self._offer = offer
+        if same_authority(offer, data):
+            self._trusted = True
+            return await self.async_step_reauth_credentials()
+        return await self.async_step_reauth_code()
+
+    async def async_step_reauth_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the old code and the new one; only a confirmation lets the password be asked for.
+
+        A side without a code (``hostname`` trust) has its own step, whose text tells that change.
+        """
+        offer = self._offer
+        if offer is None:
+            return self.async_abort(reason="untrusted")
+        if user_input is not None:
+            self._trusted = True
+            return await self.async_step_reauth_credentials()
+        stored = self._get_reauth_entry().data[CONF_CA]
+        placeholders = {}
+        if stored is not None:
+            placeholders["old_code"] = comparison_code(b64decode(stored))
+        if offer.code is not None:
+            placeholders["new_code"] = offer.code
+        if "old_code" not in placeholders:
+            step_id = "reauth_code_new_only"
+        elif "new_code" not in placeholders:
+            step_id = "reauth_code_old_only"
+        else:
+            step_id = "reauth_code"
+        return self.async_show_form(step_id=step_id, description_placeholders=placeholders)
+
+    async_step_reauth_code_new_only = async_step_reauth_code
+    async_step_reauth_code_old_only = async_step_reauth_code
+
+    async def async_step_reauth_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for an administrator's user name and password again and make a new key."""
+        if not self._trusted:
+            return self.async_abort(reason="untrusted")
+        return await self._async_credentials("reauth_credentials", user_input)

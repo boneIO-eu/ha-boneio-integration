@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from typing import TYPE_CHECKING
+from base64 import b64decode
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any
 
 import aioboneio
 from aioboneio import (
     AreasChanged,
     BoneIOError,
+    CertificateError,
     Client,
     Connected,
     DeviceUpdated,
@@ -20,18 +22,23 @@ from aioboneio import (
     EventFired,
     InvalidAuth,
     Message,
+    PairingOffer,
     SnapshotLoaded,
     StateChanged,
     UnsupportedVersion,
+    fetch_pairing,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util.ssl import get_default_context
 
-from .const import DOMAIN
+from .const import CONF_CA, CONF_TRUST, DOMAIN
 from .devices import async_areas_changed, async_device_updated, async_register_devices, async_remove_empty_child
 
 if TYPE_CHECKING:
@@ -44,6 +51,12 @@ type BoneIOConfigEntry = ConfigEntry[BoneIOHub]
 
 def unsupported_version_issue_id(entry: ConfigEntry) -> str:
     return f"unsupported_version_{entry.entry_id}"
+
+
+def same_authority(offer: PairingOffer, data: Mapping[str, Any]) -> bool:
+    """Whether ``offer`` trusts exactly what the entry ``data`` keeps: the same trust and the same authority."""
+    stored = b64decode(data[CONF_CA]) if data[CONF_CA] is not None else None
+    return offer.trust == data[CONF_TRUST] and offer.ca == stored
 
 
 class BoneIOHub:
@@ -77,6 +90,8 @@ class BoneIOHub:
         # Platforms already reported as unsupported.
         self._reported: set[str] = set()
         self._platforms_ready = False
+        # Set when a certificate error started the authority check; cleared by the next connection.
+        self._authority_checked = False
         self._unlisten: Callable[[], None] | None = None
 
     @property
@@ -87,13 +102,22 @@ class BoneIOHub:
         """Connect and load the controller's picture, then follow it.
 
         Raises:
-            ConfigEntryError: the key was refused, or the controller speaks another protocol version.
+            ConfigEntryAuthFailed: the key was refused, or the controller now offers another authority or trust.
+            ConfigEntryError: the controller speaks another protocol version.
             ConfigEntryNotReady: the controller cannot be reached for now.
         """
         try:
             await self.client.start()
         except InvalidAuth as err:
-            raise ConfigEntryError(translation_domain=DOMAIN, translation_key="invalid_auth") from err
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
+        except CertificateError as err:
+            if await self.async_check_authority():
+                raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="authority_changed") from err
+            raise ConfigEntryNotReady(
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect",
+                translation_placeholders={"error": str(err)},
+            ) from err
         except UnsupportedVersion as err:
             placeholders = {"name": self.entry.title}
             ir.async_create_issue(
@@ -118,6 +142,27 @@ class BoneIOHub:
         assert self.client.hello is not None
         self.serial = self.client.hello.serial
         self._unlisten = self.client.listen(self._on_message)
+
+    async def async_check_authority(self) -> bool:
+        """Whether the controller at the entry's address now offers another authority or trust than the entry keeps.
+
+        False when the offer cannot be fetched: nothing then says the authority changed.
+        """
+        data = self.entry.data
+        try:
+            offer = await fetch_pairing(
+                async_get_clientsession(self.hass),
+                data[CONF_HOST],
+                data[CONF_PORT],
+                system_context=get_default_context(),
+            )
+        except BoneIOError:
+            return False
+        return not same_authority(offer, data)
+
+    async def _async_follow_authority(self) -> None:
+        if await self.async_check_authority():
+            self.entry.async_start_reauth(self.hass)
 
     async def async_stop(self) -> None:
         """Stop following the controller and end the connection."""
@@ -204,6 +249,8 @@ class BoneIOHub:
         if isinstance(message, SnapshotLoaded):
             async_register_devices(self)
             self._drop_missing()
+        if isinstance(message, Connected):
+            self._authority_checked = False
         if isinstance(message, Connected | SnapshotLoaded | Disconnected):
             for entity in list(self.objects.values()):
                 self._write(entity)
@@ -214,6 +261,16 @@ class BoneIOHub:
         elif isinstance(message, Disconnected) and not message.retrying and message.error is not None:
             # The client gave up: setting the entry up again shows why, through the errors of start().
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+        elif (
+            isinstance(message, Disconnected)
+            and isinstance(message.error, CertificateError)
+            and not self._authority_checked
+        ):
+            # The client keeps retrying; one check per run of errors tells a new authority from a passing one.
+            self._authority_checked = True
+            self.entry.async_create_background_task(
+                self.hass, self._async_follow_authority(), f"boneio authority check {self.entry.entry_id}"
+            )
 
     def _entity_announced(self, description: aioboneio.Entity) -> None:
         """Show an entity added or changed: on its object, or on a new one when it is new or moved platform."""
