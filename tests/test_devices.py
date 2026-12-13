@@ -153,7 +153,6 @@ async def test_area_unknown_yet_is_not_cleared(hass: HomeAssistant, setup_integr
     entry, fake = await setup_integration()
     fake.push(DeviceUpdated(device=replace(fake.devices[BLIND], area="attic")))
     assert area_name(hass, registered(hass, entry, BLIND)) == "Salon"
-    assert entry.runtime_data.seen_areas[BLIND] == "salon"
 
 
 async def test_device_moves_once_its_new_area_is_announced(

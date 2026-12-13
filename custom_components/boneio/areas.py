@@ -1,17 +1,21 @@
-"""Device areas and area names set in Home Assistant, sent to the controllers of every entry."""
+"""Device areas and area names kept agreed between Home Assistant and the controller of each entry."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+import logging
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, Self
 
-from homeassistant.core import Event, HomeAssistant, callback
+from aioboneio import BoneIOError, CommandError, NotConnected
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.normalized_name_base_registry import normalize_name
+from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
@@ -20,6 +24,8 @@ from .devices import KIND_CHILD
 if TYPE_CHECKING:
     from .hub import BoneIOHub
 
+_LOGGER = logging.getLogger(__name__)
+
 AREA_SYNC: HassKey[AreaSync] = HassKey(f"{DOMAIN}_area_sync")
 
 SOURCE_INPUT = "input"
@@ -27,25 +33,23 @@ SOURCE_INPUT = "input"
 # Entry option: send the areas of this entry's devices set in Home Assistant to its controller (default on).
 CONF_SYNC_AREAS = "sync_areas"
 
+# The controller's answers to an area request that are not warned about, or that are waited out.
+AREA_NAME_TAKEN = "area_name_taken"
+RATE_LIMITED = "rate_limited"
+# Seconds to wait after a rate-limited request before the next pass.
+RATE_LIMIT_WAIT = 60
+
 
 class AreaSync:
-    """Follows the device and area registries for the hubs of every entry and sends what changed to the controllers.
+    """The one listener of the device and area registries for the hubs of every entry; it only wakes them.
 
-    It lives in ``hass.data`` while at least one hub is added, and so do its registry listeners. A registry write
-    made under ``own_write`` is the integration's own: a device's area is then not sent, and an area's new name is
-    sent to every hub but the writing one. Registry listeners run inside the write, so the flag covers its event as
-    long as the write is not made from inside another event's dispatch, where Home Assistant queues the event for
-    later and the flag is already cleared when it is delivered. So the integration writes the registry only from a
-    controller's message or from setup, never from a registry listener: the listeners only start requests.
+    It lives in ``hass.data`` while at least one hub is added, and so do its registry listeners. A device's area
+    change wakes the hub that registered the device; any change of an area wakes every hub.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.hubs: list[BoneIOHub] = []
-        # The hub writing the registry now, if any.
-        self.writing: BoneIOHub | None = None
-        # Home Assistant's area names by area id, as last seen; an area's update event does not hold the old name.
-        self.names: dict[str, str] = {area.id: area.name for area in ar.async_get(hass).async_list_areas()}
         self._unlisten: list[Callable[[], None]] = []
 
     def add_hub(self, hub: BoneIOHub) -> None:
@@ -68,68 +72,20 @@ class AreaSync:
         if self.hass.data.get(AREA_SYNC) is self:
             del self.hass.data[AREA_SYNC]
 
-    @contextmanager
-    def own_write(self, hub: BoneIOHub) -> Iterator[None]:
-        """Mark the registry writes inside the block as ``hub``'s own."""
-        previous, self.writing = self.writing, hub
-        try:
-            yield
-        finally:
-            self.writing = previous
-
     @callback
     def _device_changed(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
-        """Send the new area of a child device whose entry syncs areas; the event holds the old one.
-
-        A cleared area of an input's device stays in Home Assistant only, and drops an area still waiting for it: on
-        the controller it would remove the input's own device for good. An input's device is one carrying an entity
-        whose source is an input.
-        """
         data = event.data
-        if data["action"] != "update" or "area_id" not in data["changes"] or self.writing is not None:
+        if data["action"] != "update" or "area_id" not in data["changes"]:
             return
-        registry_id = data["device_id"]
         for hub in self.hubs:
-            if (device := hub.registry_device(registry_id)) is None:
-                continue
-            registered = dr.async_get(self.hass).async_get(registry_id)
-            if hub.sync_areas and device.kind == KIND_CHILD and registered is not None:
-                area = ar.async_get(self.hass).async_get_area(registered.area_id) if registered.area_id else None
-                if area is not None:
-                    hub.async_push_area(device.id, area.name)
-                elif any(
-                    entity.device == device.id and entity.source == SOURCE_INPUT
-                    for entity in hub.client.entities.values()
-                ):
-                    hub.forget_area(device.id)
-                else:
-                    hub.async_push_area(device.id, None)
-            return
+            if hub.registry_device(data["device_id"]) is not None:
+                hub.areas.kick()
+                return
 
     @callback
     def _area_changed(self, event: Event[ar.EventAreaRegistryUpdatedData]) -> None:
-        """Keep ``names``, and send an area's new name to every hub but the writing one whose entry syncs areas.
-
-        Home Assistant fires an update also when the name stayed, so only a name that differs from ``names`` is sent.
-        The areas waiting to be sent under the old name take the new one in every hub that syncs areas, the writing
-        one too, as the rename may reach the controller before them.
-        """
-        data = event.data
-        if (area_id := data["area_id"]) is None:
-            return
-        if data["action"] == "remove":
-            self.names.pop(area_id, None)
-            return
-        if (area := ar.async_get(self.hass).async_get_area(area_id)) is None:
-            return
-        old, self.names[area_id] = self.names.get(area_id), area.name
-        if data["action"] != "update" or old is None or old == area.name:
-            return
         for hub in self.hubs:
-            if hub.sync_areas:
-                hub.rename_waiting_areas(old, area.name)
-                if hub is not self.writing:
-                    hub.async_rename_area(old, area.name)
+            hub.areas.kick()
 
 
 @callback
@@ -366,3 +322,188 @@ def settle(state: AreaState, request: SetArea | RenameArea, views: Views, error:
         case RenameArea(area, _, new):
             if (link := state.areas.get(area)) is not None:
                 link.ha_name, link.name = new, views.ctl_areas.get(area, link.name)
+
+
+def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    return Store(hass, 1, f"{DOMAIN}.areas.{entry_id}")
+
+
+async def async_remove_area_state(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete what the entry ``entry_id`` remembers of its areas."""
+    await _store(hass, entry_id).async_remove()
+
+
+class AreaReconciler:
+    """Keeps the areas of an entry's devices and its controller's area names agreed with Home Assistant's.
+
+    Passes run one task at a time while something is marked to reconcile, and only from the moment the controller's
+    picture is loaded until the connection is lost. A pass writes to Home Assistant at once and sends at most one
+    request; the views are taken again after the answer, since the controller's echo comes before it, and another
+    pass follows. A lost connection stops the passes until the next picture; a rate-limited request stops them for
+    ``RATE_LIMIT_WAIT`` seconds. The remembered state is saved whenever it changed, and at the latest on ``async_stop``.
+    """
+
+    def __init__(self, hub: BoneIOHub) -> None:
+        self.hub = hub
+        self.state = AreaState({}, {})
+        self._store = _store(hub.hass, hub.entry.entry_id)
+        # The state as last handed to the store, and whether it may not be written yet.
+        self._saved = self.state.as_dict()
+        self._unsaved = False
+        # Controller device ids registered for the first time and not yet through a pass that knew their area.
+        self._new: set[str] = set()
+        self._dirty = False
+        self._running = False
+        self._paused = True
+        self._wait: CALLBACK_TYPE | None = None
+
+    async def async_load(self) -> None:
+        self.state = AreaState.from_dict(await self._store.async_load())
+        self._saved = self.state.as_dict()
+
+    @callback
+    def kick(self) -> None:
+        """Mark the entry to reconcile, and start the passes unless they run, are paused or wait."""
+        self._dirty = True
+        if self._running or self._paused or self._wait is not None:
+            return
+        self._running = True
+        entry = self.hub.entry
+        entry.async_create_background_task(self.hub.hass, self._async_run(), f"{DOMAIN} areas of {entry.entry_id}")
+
+    def pause(self) -> None:
+        """Run no pass until ``resume``: the controller's picture is not loaded."""
+        self._paused = True
+
+    def resume(self) -> None:
+        """Let passes run again; the next ``kick`` starts them."""
+        self._paused = False
+
+    async def async_stop(self) -> None:
+        """Run no more passes, and write the state not written yet."""
+        self._paused = True
+        if self._wait is not None:
+            self._wait()
+            self._wait = None
+        if self._unsaved:
+            self._unsaved = False
+            await self._store.async_save(self._saved)
+
+    def mark_new(self, device_id: str) -> None:
+        self._new.add(device_id)
+
+    def forget(self, device_id: str) -> None:
+        """Drop what is remembered of a device gone from the registry."""
+        self._new.discard(device_id)
+        self.state.devices.pop(device_id, None)
+        self._save()
+
+    def differing(self) -> list[str]:
+        """The child devices whose Home Assistant area is not the one linked to their controller area."""
+        links = self.state.areas
+        return [
+            device.id
+            for device in self._views().devices
+            if device.child
+            and (device.ha, device.ctl) != (None, None)
+            and not (device.ctl in links and links[device.ctl].ha == device.ha)
+        ]
+
+    async def _async_run(self) -> None:
+        try:
+            while self._dirty and not self._paused and self._wait is None:
+                self._dirty = False
+                views = self._views()
+                result = plan(self.state, views)
+                self._new -= {
+                    device.id for device in views.devices if device.ctl is None or device.ctl in views.ctl_areas
+                }
+                self._save()
+                for write in result.writes:
+                    self._write(write)
+                if result.request is not None:
+                    await self._async_send(result.request)
+        finally:
+            self._running = False
+
+    async def _async_send(self, request: SetArea | RenameArea) -> None:
+        """Send ``request`` and remember its answer; a lost connection pauses, a rate limit waits."""
+        client = self.hub.client
+        error: str | None = None
+        try:
+            match request:
+                case SetArea(device, name, _):
+                    await client.set_area(device, name)
+                case RenameArea(_, name, new):
+                    await client.rename_area(name, new)
+        except NotConnected:
+            self._paused = True
+            return
+        except BoneIOError as err:
+            error = err.code if isinstance(err, CommandError) else ""
+            if error == RATE_LIMITED:
+                self._wait = async_call_later(self.hub.hass, RATE_LIMIT_WAIT, self._waited)
+                return
+            if error != AREA_NAME_TAKEN:
+                _LOGGER.warning("%s did not take %s: %s", self.hub.entry.title, request, err)
+        settle(self.state, request, self._views(), error)
+        self._save()
+        self._dirty = True
+
+    @callback
+    def _waited(self, _now: datetime) -> None:
+        self._wait = None
+        self.kick()
+
+    def _views(self) -> Views:
+        hub = self.hub
+        registry = dr.async_get(hub.hass)
+        inputs = {entity.device for entity in hub.client.entities.values() if entity.source == SOURCE_INPUT}
+        devices = []
+        for device_id, registry_id in hub.device_ids.items():
+            device = hub.client.devices.get(device_id)
+            registered = registry.async_get(registry_id)
+            if device is not None and registered is not None:
+                devices.append(
+                    DeviceView(
+                        device_id,
+                        registered.area_id,
+                        device.area,
+                        device.kind == KIND_CHILD,
+                        device_id in inputs,
+                        device_id in self._new,
+                    )
+                )
+        return Views(
+            sync=hub.sync_areas,
+            ha_areas={area.id: area.name for area in ar.async_get(hub.hass).async_list_areas()},
+            ctl_areas={area.id: area.name for area in hub.client.areas.values()},
+            devices=tuple(devices),
+        )
+
+    def _write(self, write: WriteDevice | RenameHa | MoveHa) -> None:
+        """Make one write of a pass to Home Assistant; a failed one is only logged."""
+        areas = ar.async_get(self.hub.hass)
+        try:
+            match write:
+                case RenameHa(area, name):
+                    areas.async_update(area, name=name)
+                case WriteDevice(device, area, create):
+                    self._set_area(device, areas.async_get_or_create(create).id if create is not None else area)
+                case MoveHa(device, area):
+                    self._set_area(device, area)
+        except Exception:
+            _LOGGER.exception("Cannot write %s to Home Assistant", write)
+
+    def _set_area(self, device_id: str, area_id: str | None) -> None:
+        registry = dr.async_get(self.hub.hass)
+        registered = registry.async_get(self.hub.device_ids.get(device_id, ""))
+        if isinstance(registered, dr.ChildDeviceEntry):
+            registry.async_update_child_device(registered.id, area_id=area_id)
+        elif registered is not None:
+            registry.async_update_device(registered.id, area_id=area_id)
+
+    def _save(self) -> None:
+        if (data := self.state.as_dict()) != self._saved:
+            self._saved, self._unsaved = data, True
+            self._store.async_delay_save(lambda: data, 1)

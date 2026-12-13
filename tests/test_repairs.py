@@ -109,7 +109,7 @@ async def test_fix_removes_the_entries_and_the_emptied_device(
     registry = dr.async_get(hass)
     stray = registry.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"{SERIAL}_gone")})
     entry.runtime_data.device_ids[f"{SERIAL}_gone"] = stray.id
-    entry.runtime_data.seen_areas[f"{SERIAL}_gone"] = None
+    entry.runtime_data.areas.state.devices[f"{SERIAL}_gone"] = (None, None)
     lose(fake, *OUT1)
     fake._devices.pop(f"{SERIAL}_output_out1")
     fake.push(ControllerReady())
@@ -124,7 +124,7 @@ async def test_fix_removes_the_entries_and_the_emptied_device(
     assert registry.async_get_child_device_by_identifier((DOMAIN, f"{SERIAL}_output_out1"), entry.entry_id) is None
     assert registry.async_get(stray.id) is None
     assert f"{SERIAL}_gone" not in entry.runtime_data.device_ids
-    assert f"{SERIAL}_gone" not in entry.runtime_data.seen_areas
+    assert f"{SERIAL}_gone" not in entry.runtime_data.areas.state.devices
     # What the controller still reports stays, a CAN slave's device too.
     assert registry.async_get_device_by_identifier((DOMAIN, f"{SERIAL}_can_s1"), entry.entry_id) is not None
     assert entry_ids(hass, [CAN_LIGHT, SENSOR]) != []

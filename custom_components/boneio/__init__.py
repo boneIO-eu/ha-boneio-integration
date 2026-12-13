@@ -12,7 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.util.ssl import get_default_context
 
-from .areas import async_get_area_sync
+from .areas import async_get_area_sync, async_remove_area_state
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
 from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, api_refused_issue_id, unsupported_version_issue_id
@@ -54,7 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
         on_new_key=store_key,
     )
     area_sync = async_get_area_sync(hass)
-    hub = BoneIOHub(hass, entry, client, area_sync)
+    hub = BoneIOHub(hass, entry, client)
     area_sync.add_hub(hub)
     # Also run when the setup fails from here on.
     entry.async_on_unload(lambda: area_sync.remove_hub(hub))
@@ -82,10 +82,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> b
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> None:
-    """Drop the repair issues the entry may have raised."""
+    """Drop the repair issues the entry may have raised and what it remembers of its areas."""
     ir.async_delete_issue(hass, DOMAIN, unsupported_version_issue_id(entry))
     ir.async_delete_issue(hass, DOMAIN, api_refused_issue_id(entry))
     ir.async_delete_issue(hass, DOMAIN, stale_entities_issue_id(entry))
+    await async_remove_area_state(hass, entry.entry_id)
 
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: BoneIOConfigEntry, device: DeviceEntry) -> bool:

@@ -272,7 +272,7 @@ async def test_emptied_child_device_is_removed_after_the_move(
 
     assert child_device(hass, entry, BLIND_DEVICE) is None
     assert BLIND_DEVICE not in entry.runtime_data.device_ids
-    assert BLIND_DEVICE not in entry.runtime_data.seen_areas
+    assert BLIND_DEVICE not in entry.runtime_data.areas.state.devices
     assert child_device(hass, entry, KITCHEN_DEVICE) is not None
 
 

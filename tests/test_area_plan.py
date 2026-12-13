@@ -195,10 +195,13 @@ def test_rename_on_the_controller_renames_in_home_assistant() -> None:
 
 def test_name_taken_in_home_assistant_moves_the_link_and_the_devices() -> None:
     ha = {**HA, "h3": "Lounge"}
-    state = settled(dev("out1", "h1", "c1"), dev("out2", "h2", "c1"), dev("out3", "h1", "c2"), ha=ha)
-    devices = (dev("out1", "h1", "c1"), dev("out2", "h2", "c1"), dev("out3", "h1", "c2"))
+    state = settled(
+        dev("out1", "h1", "c1"), dev("out2", "h2", "c1"), dev("out3", "h1", "c2"), dev("out4", "h2", "c1"), ha=ha
+    )
+    # out4 was moved in Home Assistant back to the old linked area: it moves with the others and sends nothing.
+    devices = (dev("out1", "h1", "c1"), dev("out2", "h2", "c1"), dev("out3", "h1", "c2"), dev("out4", "h1", "c1"))
     result = plan(state, views(*devices, ha=ha, ctl={**CTL, "c1": "lounge"}))
-    assert result == Plan((MoveHa("out1", "h3"),), None)
+    assert result == Plan((MoveHa("out1", "h3"), MoveHa("out4", "h3")), None)
     assert state.areas["c1"] == Link("h3", "Lounge", "lounge")
 
 
