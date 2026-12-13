@@ -68,7 +68,32 @@ Settings → Devices & services → boneIO Black → the entry's menu → Reconf
 
 ## Cleaning up
 
-When the controller no longer reports some entities, Home Assistant offers a repair that lists them. The form names ten entities and counts the rest. It deletes only what it listed, after you confirm. Entities of Modbus and CAN devices are never listed. Deleting removes the entities' history.
+When the controller no longer reports some entities, Home Assistant offers a repair that lists them. The form names ten entities and counts the rest. It deletes only what it listed, after you confirm. Entities of Modbus and CAN devices are never listed. Deleting removes the entities from Home Assistant. What was already recorded stays in the database under the same entity IDs until Home Assistant's usual retention removes it.
+
+## What switched it?
+
+When the controller knows what changed an entity, the logbook says so next to the change, as "triggered by ...".
+
+- A wall button: an entity the button switched is "triggered by" the button's event entity.
+- A command from Home Assistant: the Home Assistant user, as before.
+- Other causes the controller knows: "triggered by" the controller's name, followed by one of these texts: `schedule` with the schedule's name, `timer` (the automatic switch-off after a set time), `web panel`, `MQTT command`, `interlock`, `MCP`, or, for an input that has no event entity in Home Assistant, `input` with its name and the click type, for example `input Kitchen button (single)`.
+
+The controller does not know the cause of a change made on a remote device itself, of an output of a CAN slave switched from the master, or of a change driven by a thermostat, the alarm or Loxone. The entry then shows no cause.
+
+This needs a controller application that sends causes (1.7 builds that have this feature). With an older application everything works as before, only without causes.
+
+Each cause that is not a button also adds one `boneio_cause` line of its own to the main logbook. The logbook's own `exclude:` takes entities, domains and entity globs, not event types, so it cannot hide these lines. The recorder can leave the event out:
+
+```yaml
+recorder:
+  exclude:
+    event_types:
+      - boneio_cause
+```
+
+With the event left out of the recorder, the "triggered by" text of those causes disappears too, because the logbook finds the cause through the recorded event. Button and Home Assistant user causes are not affected.
+
+Not yet checked by a person: a physical button press end to end, and the exact sentence the Home Assistant interface shows.
 
 ## Diagnostics
 

@@ -145,3 +145,44 @@ def test_entities_write_their_state(caplog: pytest.LogCaptureFixture) -> None:
     assert alarm.supported_features == AlarmFeature.ARM_HOME | AlarmFeature.TRIGGER
 
     assert not [r for r in caplog.records if r.name.startswith("homeassistant")], caplog.text
+
+
+def test_a_cause_context_applies_to_one_write() -> None:
+    """``async_write_ha_state_with`` leans on private parts of ``Entity``: the next state must not keep the context."""
+    import asyncio
+    import tempfile
+
+    from homeassistant.core import Context, HomeAssistant
+    from homeassistant.helpers.entity import EntityPlatformState
+
+    from custom_components.boneio.switch import BoneIOSwitch
+
+    raw = {"id": f"{CONTROLLER_ID}_out1", "platform": "switch", "device": CONTROLLER_ID, "name": "x"}
+    description = aioboneio.Entity.from_dict({**raw, "state": {"on": True}})
+    hub = SimpleNamespace(
+        client=SimpleNamespace(entities={description.id: description}, devices={}, connected=True),
+        serial=CONTROLLER_ID,
+    )
+
+    async def run() -> tuple[str, str]:
+        with tempfile.TemporaryDirectory() as config_dir:
+            hass = HomeAssistant(config_dir)
+            switch = BoneIOSwitch(hub, description)  # type: ignore[arg-type]
+            switch.hass = hass
+            switch.entity_id = "switch.out1"
+            switch.platform = SimpleNamespace(platform_name=DOMAIN, domain="switch")  # type: ignore[assignment]
+            switch._platform_state = EntityPlatformState.ADDED  # a state is only written for an added entity
+            cause = Context()
+            switch.async_write_ha_state_with(cause)
+            first = hass.states.get("switch.out1")
+            assert first is not None
+            assert first.context.id == cause.id
+            hub.client.entities[description.id] = aioboneio.Entity.from_dict({**raw, "state": {"on": False}})
+            switch.async_write_ha_state_with(None)
+            second = hass.states.get("switch.out1")
+            assert second is not None
+            await hass.async_stop(force=True)
+            return first.context.id, second.context.id
+
+    first, second = asyncio.run(run())
+    assert first != second
