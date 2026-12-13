@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from enum import Enum
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 import aioboneio
@@ -26,6 +27,16 @@ def enum_or_none[E: Enum](enum: type[E], value: str | None) -> E | None:
     try:
         return enum(value)
     except ValueError:
+        return None
+
+
+def finite_or_none(value: Any) -> float | None:
+    """``value`` when it is a finite number; None for a bool, a string, NaN, an infinity and anything else."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        return value if isfinite(value) else None
+    except OverflowError:  # an int too big for a float
         return None
 
 

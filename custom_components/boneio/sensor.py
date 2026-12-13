@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from math import isfinite
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
@@ -18,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .entity import BoneIOEntity, async_setup_platform, enum_or_none
+from .entity import BoneIOEntity, async_setup_platform, enum_or_none, finite_or_none
 from .hub import BoneIOConfigEntry
 
 PARALLEL_UPDATES = 0
@@ -75,7 +74,7 @@ class BoneIOSensor(BoneIOEntity, SensorEntity):
                 value = float(value)
             except ValueError:
                 return None
-        return value if isinstance(value, int | float) and _is_finite(value) else None
+        return finite_or_none(value)
 
 
 def _parse_time(value: Any, device_class: SensorDeviceClass) -> datetime | date | None:
@@ -86,10 +85,3 @@ def _parse_time(value: Any, device_class: SensorDeviceClass) -> datetime | date 
         return dt_util.parse_date(value)
     parsed = dt_util.parse_datetime(value)
     return parsed if parsed is not None and parsed.tzinfo is not None else None
-
-
-def _is_finite(value: float) -> bool:
-    try:
-        return isfinite(value)
-    except OverflowError:
-        return False

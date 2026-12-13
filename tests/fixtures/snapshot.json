@@ -445,6 +445,35 @@
       "available": true
     },
     {
+      "id": "boneio_blk_test01_climateheating",
+      "platform": "climate",
+      "device": "blk_test01",
+      "name": "Heating",
+      "source": "modbus",
+      "dynamic": false,
+      "area": null,
+      "commands": ["set_mode", "set_temperature"],
+      "modes": ["off", "heat", "turbo"],
+      "min_temp": 10,
+      "max_temp": 30,
+      "temp_step": 0.5,
+      "state": {"mode": "heat", "target_temperature": 21.0, "current_temperature": 19.5, "action": "heating"},
+      "available": true
+    },
+    {
+      "id": "boneio_blk_test01_waterheaterboiler",
+      "platform": "water_heater",
+      "device": "blk_test01",
+      "name": "Boiler",
+      "source": "modbus",
+      "dynamic": false,
+      "area": null,
+      "commands": ["set_mode", "set_temperature"],
+      "modes": ["off", "heat_pump", "eco"],
+      "state": {"mode": "heat_pump", "target_temperature": 45, "current_temperature": 40.5},
+      "available": true
+    },
+    {
       "id": "boneio_blk_test01_buttonrestart",
       "platform": "button",
       "device": "blk_test01",
