@@ -47,7 +47,8 @@ def _modbus_or_can(hub: BoneIOHub, registered: dr.AnyDeviceEntry | None) -> bool
 def stale_entities(hub: BoneIOHub) -> list[er.RegistryEntry]:
     """The entry's registry entities the controller does not report, those of Modbus and CAN devices left out.
 
-    An entity the controller reports under the same id on another platform counts as not reported.
+    An entity the controller reports under the same id on another platform this integration has counts as not
+    reported: the entity lives on under that platform's entry. On a platform the integration lacks it keeps its entry.
 
     Those devices come and go with the controller's configuration, so an entity missing there may only be one the
     controller has not loaded.
@@ -56,7 +57,10 @@ def stale_entities(hub: BoneIOHub) -> list[er.RegistryEntry]:
     return [
         entity
         for entity in er.async_entries_for_config_entry(er.async_get(hub.hass), hub.entry.entry_id)
-        if ((reported := hub.client.entities.get(entity.unique_id)) is None or reported.platform != entity.domain)
+        if (
+            (reported := hub.client.entities.get(entity.unique_id)) is None
+            or (reported.platform != entity.domain and hub.supports(reported.platform))
+        )
         and not (entity.device_id and _modbus_or_can(hub, devices.async_get(entity.device_id)))
     ]
 

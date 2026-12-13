@@ -95,7 +95,8 @@ class BoneIOHub:
     entity already handed over). An entity that is just missing from a snapshot, or moved to a platform this
     integration lacks, loses its object and keeps its entry, so it comes back with the same entry when the
     controller reports it again. The one other way is the repair the person confirms, which removes the entries the
-    controller does not report, only while it is connected and ready (see ``repairs``).
+    controller does not report, or reports on another platform this integration has, only while it is connected and
+    ready (see ``repairs``).
 
     An entity the controller moves to another device, on the same platform, keeps its entry, which moves to the
     new device. A child device left with no entity in the controller's picture and none in the registry is removed
@@ -132,6 +133,7 @@ class BoneIOHub:
         # Area names to send by controller device id, the device whose area is being sent, and the task sending them.
         self._areas_to_send: dict[str, str | None] = {}
         self._sending_area: str | None = None
+        self._sending_name: str | None = None
         self._area_sender: asyncio.Task[None] | None = None
         # By platform: creates the objects of that platform's entities that have none yet.
         self._adders: dict[str, Callable[[], None]] = {}
@@ -291,6 +293,10 @@ class BoneIOHub:
                 return self.client.devices.get(device_id)
         return None
 
+    def supports(self, platform: str) -> bool:
+        """Whether the integration has set up ``platform`` for this entry."""
+        return platform in self._adders
+
     def sending_area(self, device_id: str) -> bool:
         """Whether an area for ``device_id`` is waiting to be sent or being sent."""
         return device_id == self._sending_area or device_id in self._areas_to_send
@@ -306,8 +312,13 @@ class BoneIOHub:
         self._areas_to_send.pop(device_id, None)
 
     def rename_waiting_areas(self, old: str, new: str) -> None:
-        """Give the areas waiting to be sent under the name ``old``, compared as Home Assistant compares names, ``new``."""
+        """Give the areas waiting to be sent under the name ``old``, compared as Home Assistant compares names, ``new``.
+
+        The area being sent takes it too, so a send the connection cuts off waits under the new name.
+        """
         wanted = normalize_name(old)
+        if self._sending_name is not None and normalize_name(self._sending_name) == wanted:
+            self._sending_name = new
         for device_id, name in self._areas_to_send.items():
             if name is not None and normalize_name(name) == wanted:
                 self._areas_to_send[device_id] = new
@@ -344,18 +355,13 @@ class BoneIOHub:
             self._renames_to_send[area_id] = (name, new)
 
     def _send_waiting_renames(self) -> None:
-        """Send each waiting rename whose old name the controller's area still has; drop the others.
-
-        The areas waiting under the old name take the new one first.
-        """
+        """Send each waiting rename whose old name the controller's area still has; drop the others."""
         waiting, self._renames_to_send = self._renames_to_send, {}
         if not self.sync_areas:
             return
         for area_id, (name, new) in waiting.items():
             area = self.client.areas.get(area_id)
             if area is not None and normalize_name(area.name) == normalize_name(name):
-                # A send cut off under the old name was put back after the rename rewrote the waiting names.
-                self.rename_waiting_areas(name, new)
                 self._start_rename(area_id, area.name, new)
 
     def _start_rename(self, area_id: str, name: str, new: str) -> None:
@@ -432,16 +438,16 @@ class BoneIOHub:
                 return
             device_id = next(iter(self._areas_to_send))
             name = self._areas_to_send.pop(device_id)
-            self._sending_area = device_id
+            self._sending_area, self._sending_name = device_id, name
             try:
                 await self.client.set_area(device_id, name)
             except NotConnected:
-                self._areas_to_send.setdefault(device_id, name)
+                self._areas_to_send.setdefault(device_id, self._sending_name)
                 return
             except BoneIOError as err:
                 _LOGGER.debug("The controller did not put %s in an area: %s", device_id, err)
             finally:
-                self._sending_area = None
+                self._sending_area = self._sending_name = None
 
     def handed_object(self, entity_id: str) -> BoneIOEntity | None:
         """The object that stands for ``entity_id`` in Home Assistant, added or not."""

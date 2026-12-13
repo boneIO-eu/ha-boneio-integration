@@ -534,3 +534,21 @@ async def test_send_cut_off_under_the_old_name_follows_its_rename_after_the_snap
     fake.push(SnapshotLoaded())
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", LAMP, "Living room")]
+
+
+async def test_new_area_with_the_old_name_of_a_waiting_rename_keeps_its_name(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    """A device put in an area made after the rename, under the old name, goes to that area."""
+    entry, fake = await setup_integration()
+    fake.call_error = fake.rename_error = NotConnected()
+    rename_in_ha(hass, "Salon", "Living room")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    move_in_ha(hass, registered(hass, entry, LAMP), "Salon")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    fake.call_error = fake.rename_error = None
+    fake.calls.clear()
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", LAMP, "Salon")]

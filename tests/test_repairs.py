@@ -275,3 +275,14 @@ async def test_entry_left_on_an_old_platform_is_listed_and_removed(
     assert shown["description_placeholders"]["count"] == "1"
     await confirm(hass, shown["flow_id"])
     assert [e.domain for e in entities.entities.values() if e.unique_id == SENSOR] == ["light"]
+
+
+async def test_entry_of_an_entity_on_a_platform_the_integration_lacks_is_not_stale(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    """The entity comes back with the same entry when the controller reports its old platform again."""
+    entry, fake = await setup_integration()
+    fake._entities[SENSOR] = description(SENSOR, platform="lawn_mower")
+    fake.push(ControllerReady())
+    await hass.async_block_till_done()
+    assert issue(hass, entry.entry_id) is None
