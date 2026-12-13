@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import ssl
 from base64 import b64encode
-from collections.abc import Iterator
-from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from aioboneio import (
@@ -15,13 +11,10 @@ from aioboneio import (
     CannotConnect,
     CertificateError,
     Forbidden,
-    Hello,
     InvalidAuth,
-    Key,
     NotEnabled,
     NotReady,
     PairingError,
-    PairingOffer,
     RateLimited,
     UnsupportedVersion,
 )
@@ -32,54 +25,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import KEY
+from .conftest import DER, KEY, Mocks, offer
 
 SECRET_PASSWORD = "hunter2-not-for-logs"
-HELLO = Hello(
-    version=1,
-    min_version=1,
-    serial="blk_new01",
-    name="Kitchen",
-    model="boneIO Black",
-    device_type="32x10A",
-    app_version="1.7.0",
-    ready=True,
-)
-DER = b"\x30\x03der"
-
-
-def _offer(trust: str = "pinned") -> PairingOffer:
-    pinned = trust == "pinned"
-    return PairingOffer(
-        trust,  # type: ignore[arg-type]
-        DER if pinned else None,
-        "ABCD-1234" if pinned else None,
-        ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
-        "ctl.local",
-        8443,
-    )
-
-
-class Mocks(SimpleNamespace):
-    fetch: AsyncMock
-    create: AsyncMock
-    client: MagicMock
-
-
-@pytest.fixture
-def mocks() -> Iterator[Mocks]:
-    client = MagicMock()
-    client.hello = HELLO
-    client.start = AsyncMock()
-    client.stop = AsyncMock()
-    key = Key.from_dict(KEY)
-    with (
-        patch("custom_components.boneio.config_flow.fetch_pairing", AsyncMock(return_value=_offer())) as fetch,
-        patch("custom_components.boneio.config_flow.create_key", AsyncMock(return_value=key)) as create,
-        patch("custom_components.boneio.config_flow.Client", return_value=client),
-        patch("custom_components.boneio.async_setup_entry", return_value=True),
-    ):
-        yield Mocks(fetch=fetch, create=create, client=client)
 
 
 async def _start(hass: HomeAssistant, user_input: dict[str, Any] | None = None) -> Any:
@@ -128,7 +76,7 @@ async def test_user_flow_pinned(hass: HomeAssistant, mocks: Mocks) -> None:
 
 
 async def test_user_flow_hostname(hass: HomeAssistant, mocks: Mocks) -> None:
-    mocks.fetch.return_value = _offer("hostname")
+    mocks.fetch.return_value = offer("hostname")
     result = await _start(hass, ADDRESS)
     assert result["step_id"] == "credentials"
     result = await _login(hass, result)
@@ -260,7 +208,7 @@ async def test_no_hello_after_the_key_aborts_naming_it(hass: HomeAssistant, mock
     assert mocks.create.await_count == 1
 
 
-async def test_a_failed_fetch_leaves_no_offer(hass: HomeAssistant, mocks: Mocks) -> None:
+async def test_a_failed_fetch_leaves_nooffer(hass: HomeAssistant, mocks: Mocks) -> None:
     result = await _start(hass, ADDRESS)
     mocks.fetch.side_effect = CannotConnect()
     flow = hass.config_entries.flow._progress[result["flow_id"]]

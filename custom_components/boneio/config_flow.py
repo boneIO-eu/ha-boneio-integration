@@ -24,10 +24,11 @@ from aioboneio import (
     fetch_pairing,
 )
 from aiohttp import ClientSession
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult, FlowType
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.util.ssl import get_default_context
 
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DEFAULT_PORT, DOMAIN
@@ -59,6 +60,8 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._offer: PairingOffer | None = None
+        # Set by a discovery: the address announced and the serial the controller must answer with.
+        self._discovered: tuple[str, int, str] | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the controller's address."""
@@ -77,6 +80,41 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user", data_schema=self.add_suggested_values_to_schema(schema, user_input), errors=errors
         )
+
+    async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
+        """Offer a controller announced on the network, or follow a known one to its new address."""
+        properties = discovery_info.properties
+        if properties.get("api") != "1":
+            return self.async_abort(reason="native_api_off")
+        if properties.get("proto") != "https":
+            return self.async_abort(reason="https_required")
+        serial = properties.get("effective_serial") or properties.get("serial")
+        if not serial:
+            return self.async_abort(reason="invalid_discovery")
+        host, port = discovery_info.host, discovery_info.port or DEFAULT_PORT
+        entry = await self.async_set_unique_id(serial)
+        # A hostname entry's certificate is checked against the name it was added under, so an address
+        # must not replace it; a pinned one is checked against its stored authority, whatever the address.
+        moved = {CONF_HOST: host, CONF_PORT: port} if entry and entry.data[CONF_TRUST] == "pinned" else None
+        self._abort_if_unique_id_configured(updates=moved)
+        self._discovered = (host, port, serial)
+        placeholders = {"name": properties.get("name") or serial, "serial": serial}
+        self.context["title_placeholders"] = placeholders
+        return self.async_show_form(step_id="discovery_confirm", description_placeholders=placeholders)
+
+    async def async_step_discovery_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pair with the announced controller once the person agrees."""
+        if self._discovered is None:
+            return self.async_abort(reason="untrusted")
+        host, port, _ = self._discovered
+        placeholders = self.context["title_placeholders"]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            result = await self._async_pair(host, port)
+            if not isinstance(result, str):
+                return result
+            errors["base"] = result
+        return self.async_show_form(step_id="discovery_confirm", description_placeholders=placeholders, errors=errors)
 
     async def _async_pair(self, host: str, port: int) -> ConfigFlowResult | str:
         """Fetch the pairing offer, then go on to the code or the credentials.
@@ -165,10 +203,16 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
             await client.stop()
         if hello is None:
             return self.async_abort(reason="key_left_cannot_connect", description_placeholders=left)
+        if self._discovered is not None and hello.serial != self._discovered[2]:
+            return self.async_abort(reason="wrong_device", description_placeholders=left)
         await self.async_set_unique_id(hello.serial)
         self._abort_if_unique_id_configured(error="key_left_already_configured", description_placeholders=left)
+        waiting = [
+            flow["flow_id"] for flow in self._async_in_progress() if flow["context"].get("source") == SOURCE_ZEROCONF
+        ]
         return self.async_create_entry(
             title=hello.name,
+            next_flow=(FlowType.CONFIG_FLOW, waiting[0]) if waiting else None,
             data={
                 CONF_HOST: offer.host,
                 CONF_PORT: offer.port,

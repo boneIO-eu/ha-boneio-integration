@@ -16,6 +16,10 @@
         "title": "Compare the code",
         "description": "The controller shows this code in its panel under Settings → Home Assistant:\n\n**{code}**\n\nContinue only if the code in the panel is exactly the same."
       },
+      "discovery_confirm": {
+        "title": "Add {name}?",
+        "description": "A boneIO Black controller named {name} (serial {serial}) was found on the network. Add it to Home Assistant?"
+      },
       "credentials": {
         "title": "Sign in as an administrator",
         "description": "Enter the user name and password of an administrator of the controller. They are used once to make a key and are not stored.",
@@ -38,6 +42,10 @@
     },
     "abort": {
       "already_configured": "This controller is already added.",
+      "native_api_off": "The controller was found, but its native API is turned off. Turn it on in the controller's panel.",
+      "https_required": "The controller announces only its plain HTTP port. Add it by its HTTPS address instead.",
+      "invalid_discovery": "The controller's announcement does not say which controller it is.",
+      "wrong_device": "A different controller answered at this address. A key named {name} was made on it and was not used. Remove it in that controller's panel under Settings → Home Assistant.",
       "untrusted": "The controller could not be trusted, and nothing was sent to it.",
       "unsupported_version": "The controller does not speak this integration's protocol version. Update the boneIO Black application on the controller, or this integration.",
       "key_left_cannot_connect": "Could not connect with the new key. Try again later. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
