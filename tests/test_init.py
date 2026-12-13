@@ -178,6 +178,16 @@ async def test_skipped_platform_is_logged_once(
     assert sum("siren" in r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG) == 1
 
 
+async def test_skipped_platform_is_logged_after_platforms_are_set_up(
+    hass: HomeAssistant, setup_integration: SetupIntegration, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The first picture reports too, once, and never a platform the integration has."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.boneio")
+    await setup_integration()
+    skipped = [r.getMessage() for r in caplog.records if "not supported" in r.getMessage()]
+    assert len(skipped) == 1 and "siren" in skipped[0]
+
+
 async def test_device_can_be_removed_after_failed_setup(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:

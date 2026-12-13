@@ -23,6 +23,7 @@ PLATFORMS = [
     Platform.EVENT,
     Platform.LIGHT,
     Platform.NUMBER,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
     Platform.UPDATE,
@@ -58,6 +59,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
     try:
         async_register_devices(hub)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        hub.async_platforms_ready()
     except Exception:
         await hub.async_stop()
         raise

@@ -76,6 +76,7 @@ class BoneIOHub:
         self._adders: dict[str, Callable[[], None]] = {}
         # Platforms already reported as unsupported.
         self._reported: set[str] = set()
+        self._platforms_ready = False
         self._unlisten: Callable[[], None] | None = None
 
     @property
@@ -152,8 +153,16 @@ class BoneIOHub:
         add_new()
         self._adders[platform] = add_new
 
+    @callback
+    def async_platforms_ready(self) -> None:
+        """Note that every platform has had its setup, so a platform without an adder is really unsupported."""
+        self._platforms_ready = True
+        self._report_skipped()
+
     def _report_skipped(self) -> None:
         """Log once per platform the entities whose platform this integration has no adder for."""
+        if not self._platforms_ready:
+            return
         skipped: dict[str, int] = {}
         for description in self.client.entities.values():
             if description.platform not in self._adders and description.platform not in self._reported:

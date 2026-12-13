@@ -432,6 +432,19 @@
       "available": true
     },
     {
+      "id": "boneio_blk_test01_selectmode",
+      "platform": "select",
+      "device": "blk_test01",
+      "name": "Mode",
+      "source": "modbus",
+      "dynamic": false,
+      "area": null,
+      "commands": ["select_option"],
+      "options": ["eco", "comfort"],
+      "state": {"value": "eco"},
+      "available": true
+    },
+    {
       "id": "boneio_blk_test01_buttonrestart",
       "platform": "button",
       "device": "blk_test01",

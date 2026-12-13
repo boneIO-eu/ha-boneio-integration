@@ -177,7 +177,7 @@ async def test_move_to_a_platform_this_integration_lacks_keeps_the_entry(
     _, fake = await setup_integration()
     switch_id = registry_id(hass, "switch", PUMP)
     assert switch_id is not None
-    fake.push(message(entity=replace(fake.entities[PUMP], platform="select")))
+    fake.push(message(entity=replace(fake.entities[PUMP], platform="siren")))
     await hass.async_block_till_done()
     assert registry_id(hass, "switch", PUMP) == switch_id
     assert restored(hass, switch_id)
