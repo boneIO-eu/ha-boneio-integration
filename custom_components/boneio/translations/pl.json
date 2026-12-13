@@ -14,7 +14,10 @@
       },
       "code": {
         "title": "Porównaj kod",
-        "description": "Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam."
+        "description": "Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam.",
+        "data": {
+          "codes_match": "The panel shows exactly this code"
+        }
       },
       "discovery_confirm": {
         "title": "Dodać {name}?",
@@ -34,15 +37,24 @@
       },
       "reauth_code": {
         "title": "The controller's authority changed",
-        "description": "{name} no longer vouches for itself with the certificate authority Home Assistant knows. Its code was:\n\n**{old_code}**\n\nThe controller now offers a new authority, whose code is:\n\n**{new_code}**\n\nThe controller makes a new authority when its host name changes or its system is installed afresh. Continue only if the controller's panel shows exactly the new code under Settings → Home Assistant; otherwise something else may answer at its address."
+        "description": "{name} no longer vouches for itself with the certificate authority Home Assistant knows. Its code was:\n\n**{old_code}**\n\nThe controller now offers a new authority, whose code is:\n\n**{new_code}**\n\nThe controller makes a new authority when its host name changes or its system is installed afresh. Continue only if the controller's panel shows exactly the new code under Settings → Home Assistant; otherwise something else may answer at its address.",
+        "data": {
+          "codes_match": "The codes match"
+        }
       },
       "reauth_code_new_only": {
         "title": "The controller's certificate changed",
-        "description": "{name} no longer serves the certificate its owner installed, and now vouches for itself with its own certificate authority. The controller shows this code in its panel under Settings → Home Assistant:\n\n**{new_code}**\n\nContinue only if the code in the panel is exactly the same."
+        "description": "{name} no longer serves the certificate its owner installed, and now vouches for itself with its own certificate authority. The controller shows this code in its panel under Settings → Home Assistant:\n\n**{new_code}**\n\nContinue only if the code in the panel is exactly the same.",
+        "data": {
+          "codes_match": "The panel shows exactly this code"
+        }
       },
       "reauth_code_old_only": {
         "title": "The controller's certificate changed",
-        "description": "{name} no longer vouches for itself with its own certificate authority (code **{old_code}**), and now serves a certificate checked against the system's authorities, as when its owner installs one. Continue only if you know such a certificate was installed on the controller."
+        "description": "{name} no longer vouches for itself with its own certificate authority (code **{old_code}**), and now serves a certificate checked against the system's authorities, as when its owner installs one. Continue only if you know such a certificate was installed on the controller.",
+        "data": {
+          "codes_match": "I know a certificate was installed on the controller"
+        }
       },
       "reauth_credentials": {
         "title": "Sign in to {name} again",
@@ -63,7 +75,8 @@
       "reauth_certificate": "The controller's certificate does not check, and nothing was sent to it. If the controller has just started after a power cut, try again in a few minutes; if the owner installed a certificate, it must be valid for the controller's address.",
       "invalid_host": "To nie jest prawidłowy adres.",
       "invalid_auth": "Nazwa użytkownika lub hasło zostały odrzucone.",
-      "not_admin": "To konto nie jest kontem administratora."
+      "not_admin": "To konto nie jest kontem administratora.",
+      "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks."
     },
     "abort": {
       "already_configured": "Sterownik jest już skonfigurowany.",

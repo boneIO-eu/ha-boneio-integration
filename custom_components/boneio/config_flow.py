@@ -40,6 +40,11 @@ from .hub import same_authority
 # The controller refuses key names longer than this.
 KEY_NAME_LIMIT = 64
 
+# A code form confirms only with this box ticked: a post without it, such as one meant for another form, is refused
+# by the schema.
+CODES_MATCH = "codes_match"
+_CODES_MATCH_SCHEMA = probatio.Schema({probatio.Required(CODES_MATCH): bool})
+
 # Errors that leave the person on the same form, by the error code the form shows.
 _RETRY_ERRORS: tuple[tuple[type[BoneIOError], str], ...] = (
     (RateLimited, "rate_limited"),
@@ -184,11 +189,17 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         offer = self._offer
         if offer is None or offer.trust != "pinned":
             return self.async_abort(reason="untrusted")
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._confirmed = offer
-            return await self.async_step_credentials()
+            if user_input.get(CODES_MATCH) is True:
+                self._confirmed = offer
+                return await self.async_step_credentials()
+            errors["base"] = "codes_not_confirmed"
         return self.async_show_form(
-            step_id="code", data_schema=probatio.Schema({}), description_placeholders={"code": offer.code or ""}
+            step_id="code",
+            data_schema=_CODES_MATCH_SCHEMA,
+            description_placeholders={"code": offer.code or ""},
+            errors=errors,
         )
 
     async def async_step_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -311,9 +322,12 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         offer = self._offer
         if offer is None:
             return self.async_abort(reason="untrusted")
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._confirmed = offer
-            return await self.async_step_reauth_credentials()
+            if user_input.get(CODES_MATCH) is True:
+                self._confirmed = offer
+                return await self.async_step_reauth_credentials()
+            errors["base"] = "codes_not_confirmed"
         stored = self._get_reauth_entry().data[CONF_CA]
         placeholders = {}
         if stored is not None:
@@ -327,7 +341,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         else:
             step_id = "reauth_code"
         return self.async_show_form(
-            step_id=step_id, data_schema=probatio.Schema({}), description_placeholders=placeholders
+            step_id=step_id, data_schema=_CODES_MATCH_SCHEMA, description_placeholders=placeholders, errors=errors
         )
 
     async_step_reauth_code_new_only = async_step_reauth_code

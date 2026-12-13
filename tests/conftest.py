@@ -199,6 +199,8 @@ HELLO = Hello(
     ready=True,
 )
 DER = b"\x30\x03der"
+# What a code form posts once the person ticked that the codes match.
+CODES_OK = {"codes_match": True}
 
 
 def offer(trust: str = "pinned") -> PairingOffer:

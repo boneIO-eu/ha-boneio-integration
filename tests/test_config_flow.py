@@ -28,7 +28,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import DER, KEY, Mocks, offer
+from .conftest import CODES_OK, DER, KEY, Mocks, offer
 
 SECRET_PASSWORD = "hunter2-not-for-logs"
 
@@ -46,7 +46,7 @@ LOGIN = {"username": "admin", "password": SECRET_PASSWORD}
 
 
 async def _confirm(hass: HomeAssistant, result: Any) -> Any:
-    return await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    return await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
 
 
 async def _login(hass: HomeAssistant, result: Any) -> Any:
@@ -119,6 +119,27 @@ async def test_credentials_posted_to_the_code_step_confirm_nothing(hass: HomeAss
     assert mocks.create.await_count == 0
 
 
+async def test_an_empty_post_to_the_code_step_is_refused(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _start(hass, ADDRESS)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    assert flow.cur_step["step_id"] == "code"
+    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
+    assert mocks.create.await_count == 0
+
+
+async def test_an_unticked_box_confirms_nothing(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _start(hass, ADDRESS)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"codes_match": False})
+    assert result["step_id"] == "code"
+    assert result["errors"] == {"base": "codes_not_confirmed"}
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
+    assert (await _confirm(hass, result))["step_id"] == "credentials"
+    assert mocks.create.await_count == 0
+
+
 async def test_a_held_offer_is_not_fetched_again(hass: HomeAssistant, mocks: Mocks) -> None:
     result = await _confirm(hass, await _start(hass, ADDRESS))
     flow = hass.config_entries.flow._progress[result["flow_id"]]
@@ -156,6 +177,7 @@ async def test_concurrent_hosts_show_the_first_offer(hass: HomeAssistant, mocks:
 
     result = await _login(hass, await _confirm(hass, shown2))
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (result["data"]["host"], result["data"]["port"]) == ("first.local", 8443)
     assert mocks.create.await_count == 1
     assert mocks.create.call_args.args[1] is first_offer
 

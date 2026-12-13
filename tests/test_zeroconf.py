@@ -7,16 +7,17 @@ from dataclasses import replace
 from ipaddress import ip_address
 from typing import Any
 
+import pytest
 from aioboneio import CannotConnect, CertificateError
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import DER, HELLO, KEY, Mocks, offer
+from .conftest import CODES_OK, DER, HELLO, KEY, Mocks, offer
 
 LOGIN = {"username": "admin", "password": "not-logged"}
 
@@ -45,7 +46,7 @@ async def _discover(hass: HomeAssistant, discovery: ZeroconfServiceInfo) -> Any:
 async def _finish(hass: HomeAssistant, result: Any) -> Any:
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "code"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
     assert result["step_id"] == "credentials"
     return await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
 
@@ -160,6 +161,20 @@ async def test_confirm_shows_pairing_errors_and_goes_on(hass: HomeAssistant, moc
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+async def test_stale_confirm_of_the_error_form_confirms_no_code(hass: HomeAssistant, mocks: Mocks) -> None:
+    """Another view submits the error form again and reaches the code; the first view's empty post confirms nothing."""
+    mocks.fetch.side_effect = CannotConnect("down")
+    result = await hass.config_entries.flow.async_configure((await _discover(hass, info()))["flow_id"], {})
+    assert result["errors"] == {"base": "cannot_connect"}
+    mocks.fetch.side_effect = None
+    assert (await hass.config_entries.flow.async_configure(result["flow_id"], {}))["step_id"] == "code"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
+    assert mocks.create.await_count == 0
+
+
 async def test_next_flow_points_at_the_other_discovered(hass: HomeAssistant, mocks: Mocks) -> None:
     first = await _discover(hass, info())
     second = await _discover(hass, info(serial="blk_new02", host="192.168.1.51", name="Garage"))
@@ -206,7 +221,7 @@ async def test_manual_add_beats_a_waiting_discovery(hass: HomeAssistant, mocks: 
     other = await _discover(hass, info(serial="blk_new02", host="192.168.1.51", name="Garage"))
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"host": "ctl.local", "port": 8443})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["next_flow"] == (config_entries.FlowType.CONFIG_FLOW, other["flow_id"])
@@ -217,7 +232,7 @@ async def test_manual_add_with_only_its_own_discovery_has_no_next_flow(hass: Hom
     await _discover(hass, info())
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"host": "ctl.local", "port": 8443})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "next_flow" not in result

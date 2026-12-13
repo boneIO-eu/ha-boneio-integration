@@ -90,9 +90,6 @@ class BoneIOHub:
         # Platforms already reported as unsupported.
         self._reported: set[str] = set()
         self._platforms_ready = False
-        # Set when a certificate error started the authority check; cleared by the next connection, or when the check
-        # could not fetch the offer.
-        self._authority_checked = False
         self._unlisten: Callable[[], None] | None = None
 
     @property
@@ -105,14 +102,15 @@ class BoneIOHub:
         Raises:
             ConfigEntryAuthFailed: the key was refused, or the controller now offers another authority or trust.
             ConfigEntryError: the controller speaks another protocol version.
-            ConfigEntryNotReady: the controller cannot be reached for now.
+            ConfigEntryNotReady: the controller cannot be reached for now, or its certificate does not check while its
+                offer shows the authority the entry keeps or cannot be fetched.
         """
         try:
             await self.client.start()
         except InvalidAuth as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
         except CertificateError as err:
-            if await self.async_check_authority() is True:
+            if await self.async_check_authority():
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="authority_changed") from err
             raise ConfigEntryNotReady(
                 translation_domain=DOMAIN,
@@ -144,10 +142,10 @@ class BoneIOHub:
         self.serial = self.client.hello.serial
         self._unlisten = self.client.listen(self._on_message)
 
-    async def async_check_authority(self) -> bool | None:
+    async def async_check_authority(self) -> bool:
         """Whether the controller at the entry's address now offers another authority or trust than the entry keeps.
 
-        None when the offer cannot be fetched: then nobody knows.
+        False also when the offer cannot be fetched; the setup retry then checks again.
         """
         data = self.entry.data
         try:
@@ -158,16 +156,8 @@ class BoneIOHub:
                 system_context=get_default_context(),
             )
         except BoneIOError:
-            return None
+            return False
         return not same_authority(offer, data)
-
-    async def _async_follow_authority(self) -> None:
-        changed = await self.async_check_authority()
-        if changed is None:
-            # Not a check: the next certificate error checks again.
-            self._authority_checked = False
-        elif changed:
-            self.entry.async_start_reauth(self.hass)
 
     async def async_stop(self) -> None:
         """Stop following the controller and end the connection."""
@@ -254,8 +244,6 @@ class BoneIOHub:
         if isinstance(message, SnapshotLoaded):
             async_register_devices(self)
             self._drop_missing()
-        if isinstance(message, Connected):
-            self._authority_checked = False
         if isinstance(message, Connected | SnapshotLoaded | Disconnected):
             for entity in list(self.objects.values()):
                 self._write(entity)
@@ -263,19 +251,15 @@ class BoneIOHub:
             for add_new in self._adders.values():
                 add_new()
             self._report_skipped()
-        elif isinstance(message, Disconnected) and not message.retrying and message.error is not None:
-            # The client gave up: setting the entry up again shows why, through the errors of start().
-            self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
         elif (
             isinstance(message, Disconnected)
-            and isinstance(message.error, CertificateError)
-            and not self._authority_checked
+            and message.error is not None
+            and (not message.retrying or isinstance(message.error, CertificateError))
         ):
-            # The client keeps retrying; one check per run of errors tells a new authority from a passing one.
-            self._authority_checked = True
-            self.entry.async_create_background_task(
-                self.hass, self._async_follow_authority(), f"boneio authority check {self.entry.entry_id}"
-            )
+            # The client gave up, or its certificate no longer checks: setting the entry up again shows why, through
+            # the errors of start(), and a certificate error there compares the controller's authority with the entry's.
+            # The client tells a repeated error once, so this is the one moment to act on it.
+            self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
 
     def _entity_announced(self, description: aioboneio.Entity) -> None:
         """Show an entity added or changed: on its object, or on a new one when it is new or moved platform."""
