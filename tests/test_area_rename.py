@@ -105,8 +105,10 @@ async def test_quick_rename_back_ends_at_the_last_name(
     assert len(fake.calls) == 2
 
 
-async def test_answer_without_an_echo_leaves_no_mark(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
-    """A later rename on the controller to the same name is then taken, not mistaken for the echo."""
+async def test_later_rename_on_the_controller_to_the_name_asked_for_is_taken(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    """Home Assistant renamed back before the answer; the controller later taking the name asked for is followed."""
     _, fake = await setup_integration()
     area_id = rename_in_ha(hass, "Salon", "Living room")
     rename_in_ha(hass, "Living room", "Salon")
@@ -118,7 +120,7 @@ async def test_answer_without_an_echo_leaves_no_mark(hass: HomeAssistant, setup_
     assert ha_area(hass, "Living room").id == area_id
 
 
-async def test_failed_rename_leaves_no_mark(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+async def test_failed_rename_is_not_remembered(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
     """The controller kept the old name, so a later rename in Home Assistant goes from it, not the failed one's name."""
     _, fake = await setup_integration()
     fake.rename_error = CannotConnect("no answer came in time")
@@ -274,7 +276,7 @@ async def test_name_taken_on_the_controller_leaves_a_device_the_person_moved(
     ]
 
 
-async def test_name_taken_on_the_controller_keeps_a_newer_area_waiting(
+async def test_name_taken_on_the_controller_sends_each_device_by_the_area_it_is_in_now(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
     entry, fake = await setup_integration()
@@ -514,7 +516,7 @@ async def test_send_cut_off_under_the_old_name_follows_its_rename_after_the_snap
     assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", PORCH, "Living room")]
 
 
-async def test_new_area_with_the_old_name_of_a_waiting_rename_keeps_its_name(
+async def test_new_area_with_the_old_name_of_a_rename_not_sent_yet_keeps_its_name(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
     """A device put in an area made after the rename, under the old name, goes to that area."""

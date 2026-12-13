@@ -255,7 +255,7 @@ def plan(state: AreaState, views: Views) -> Plan:
 
     The remembered pairs change only by adoption; links are made, dropped and moved here. Every write to Home
     Assistant is for now; of the requests to the controller only the first found is planned, names before devices.
-    Without sync no request is planned and a name is never written to Home Assistant.
+    Without sync no request is planned and no Home Assistant area is renamed.
     """
     links = state.areas
     for area, link in list(links.items()):
@@ -350,9 +350,9 @@ class AreaReconciler:
 
     Passes run one task at a time while something is marked to reconcile, and only from the moment the controller's
     picture is loaded until the connection is lost. A pass writes to Home Assistant at once and sends at most one
-    request; the views are taken again after the answer, since the controller's echo comes before it, and another
-    pass follows. A lost connection stops the passes until the next picture; a rate-limited request stops them for
-    ``RATE_LIMIT_WAIT`` seconds. The remembered state is saved whenever it changed, and at the latest on ``async_stop``.
+    request; the views are taken again after the answer, and another pass follows. A lost connection stops the
+    passes until the next picture; a rate-limited request stops them for ``RATE_LIMIT_WAIT`` seconds. The remembered
+    state is saved whenever it changed, and at the latest on ``async_stop``.
     """
 
     def __init__(self, hub: BoneIOHub) -> None:

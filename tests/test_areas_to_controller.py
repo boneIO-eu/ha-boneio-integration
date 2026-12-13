@@ -184,7 +184,7 @@ async def test_cleared_area_of_an_input_stays_in_home_assistant(
     assert registered(hass, entry, HALL_SWITCH).area_id is None
 
 
-async def test_cleared_area_of_an_input_drops_a_waiting_area(
+async def test_cleared_area_of_an_input_is_not_sent_after_a_move_that_did_not_get_through(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
     entry, fake = await setup_integration(with_input_device())
@@ -292,7 +292,9 @@ async def test_failed_setup_leaves_no_area_sync(hass: HomeAssistant, setup_integ
     assert hass.bus.async_listeners().get(dr.EVENT_DEVICE_REGISTRY_UPDATED, 0) == listeners
 
 
-async def test_option_turned_off_drops_a_waiting_area(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+async def test_option_turned_off_sends_nothing_after_a_move_that_did_not_get_through(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
     entry, fake = await setup_integration()
     fake.call_error = NotConnected()
     move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")

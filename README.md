@@ -55,13 +55,15 @@ Settings → Devices & services → boneIO Black → the entry's menu → Reconf
 
 ## Areas
 
-- The area of a device set in Home Assistant is sent to its controller for outputs, groups, covers and inputs. The controller's own area and the devices reached over Modbus or CAN stay in Home Assistant.
+- The area of a device set in Home Assistant is sent to its controller for outputs, groups, covers and inputs. The controller's own area and the areas of its other devices (Modbus, CAN, irrigation, templates) stay in Home Assistant.
 - Clearing the area of an input's device is not sent: on the controller it would remove the input's own device for good. Such an area stays on the controller.
-- A rename of an area goes both ways, to every controller that has that area.
+- A rename of an area goes both ways, to every controller that has that area. When the controller renames an area to a name another Home Assistant area already has, its devices move into that area instead.
+- The first start after updating to this version sends nothing: both sides are taken as they are.
 - A change made on one side while the other was away (the connection was lost, Home Assistant restarted, the entry was set up again, the controller restarted) is carried over once they are connected again.
 - When both sides changed the same thing while apart, the value in Home Assistant is kept and sent to the controller.
 - A controller that comes back without its areas, for example after its configuration was restored, clears the areas of its devices in Home Assistant.
-- A change the controller refuses or does not answer is not repeated, so the two sides then differ until the next change. The log has a warning and the device is listed in the entry's diagnostics. A refusal for too many changes at once is the exception: it is retried after a minute.
+- An area deleted on the controller clears the area of its devices in Home Assistant. An area deleted in Home Assistant clears them on the controller, where the empty area stays.
+- A change of a device's area that the controller refuses or does not answer is not repeated, so the two sides then differ until the next change. The log has a warning and the device is listed in the entry's diagnostics. A refused rename is warned about and not listed. A rename refused because the controller already has an area of that name sends the devices into that area instead, without a warning. A refusal for too many changes at once is retried after a minute.
 - One switch per controller, in the entry's options, turns sending off. With it off, nothing is sent to that controller, renames of its areas are not taken from it, and a device it moves still moves in Home Assistant. Turning it on again does not send what was changed while it was off.
 
 ## Cleaning up
