@@ -193,6 +193,20 @@ async def test_device_the_controller_cannot_move_is_not_sent_and_still_follows_t
     assert fake.calls == []
 
 
+async def test_failed_pass_is_logged_and_the_next_kick_runs_a_pass(
+    hass: HomeAssistant, setup_integration: SetupIntegration, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry, fake = await setup_integration()
+    with patch("custom_components.boneio.areas.plan", side_effect=RuntimeError("boom")), caplog.at_level(logging.ERROR):
+        entry.runtime_data.areas.kick()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert [r for r in caplog.records if r.levelno == logging.ERROR and entry.title in r.getMessage()]
+
+    move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", BLIND, "Kitchen")]
+
+
 async def test_rate_limited_request_is_sent_again_after_a_minute(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:

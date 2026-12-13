@@ -433,6 +433,8 @@ class AreaReconciler:
                     self._write(write)
                 if result.request is not None:
                     await self._async_send(result.request)
+        except Exception:
+            _LOGGER.exception("%s: an area pass failed", self.hub.entry.title)
         finally:
             self._running = False
 
