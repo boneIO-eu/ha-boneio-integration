@@ -86,18 +86,20 @@ def _area_id(hub: BoneIOHub, device: aioboneio.Device) -> str | None:
     return ar.async_get(hub.hass).async_get_or_create(area.name).id if area is not None else None
 
 
-def _write_area(hub: BoneIOHub, device: aioboneio.Device, registered: dr.AnyDeviceEntry) -> None:
-    """Set the registered device's area to the controller's; none clears it (a child then follows its parent).
-
-    The write is the hub's own, so it is not sent back to the controller.
-    """
+def _write_area_id(hub: BoneIOHub, registered: dr.AnyDeviceEntry, area_id: str | None) -> None:
+    """Set the registered device's area; the write is the hub's own, so it is not sent back to the controller."""
     registry = dr.async_get(hub.hass)
     with hub.area_sync.own_write(hub):
-        area_id = _area_id(hub, device)
         if isinstance(registered, dr.ChildDeviceEntry):
             registry.async_update_child_device(registered.id, area_id=area_id)
         else:
             registry.async_update_device(registered.id, area_id=area_id)
+
+
+def _write_area(hub: BoneIOHub, device: aioboneio.Device, registered: dr.AnyDeviceEntry) -> None:
+    """Set the registered device's area to the controller's; none clears it (a child then follows its parent)."""
+    with hub.area_sync.own_write(hub):
+        _write_area_id(hub, registered, _area_id(hub, device))
 
 
 def _register(hub: BoneIOHub, device: aioboneio.Device) -> dr.AnyDeviceEntry:
@@ -176,6 +178,43 @@ def async_areas_changed(hub: BoneIOHub) -> None:
     for device in list(hub.client.devices.values()):
         if device.id in hub.device_ids and device.area != hub.seen_areas.get(device.id):
             async_device_updated(hub, device)
+
+
+@callback
+def async_take_area_renames(hub: BoneIOHub) -> None:
+    """Take into Home Assistant the areas the controller renamed since ``hub.area_names`` was last set.
+
+    The Home Assistant area with the old name takes the new one when no other area has it; otherwise this entry's
+    devices of that controller area that are in the old Home Assistant area move to the area that has the new name.
+    A name the hub sent in a rename is its echo and is not taken as a rename. Nothing is renamed while
+    ``hub.area_names`` is empty (the first picture), nor with the entry's option off.
+    """
+    previous, hub.area_names = hub.area_names, {area.id: area.name for area in hub.client.areas.values()}
+    echoed = set()
+    for area_id, name in hub.area_names.items():
+        if name in (pending := hub.renames.get(area_id, [])):
+            del pending[: pending.index(name) + 1]
+            echoed.add(area_id)
+    if not hub.sync_areas:
+        return
+    areas = ar.async_get(hub.hass)
+    registry = dr.async_get(hub.hass)
+    for area_id, name in hub.area_names.items():
+        old = previous.get(area_id)
+        if old is None or old == name or area_id in echoed or (renamed := areas.async_get_area_by_name(old)) is None:
+            continue
+        try:
+            taken = areas.async_get_area_by_name(name)
+            if taken is None or taken.id == renamed.id:
+                with hub.area_sync.own_write(hub):
+                    areas.async_update(renamed.id, name=name)
+                continue
+            for device in list(hub.client.devices.values()):
+                registered = registry.async_get(hub.device_ids.get(device.id, ""))
+                if device.area == area_id and registered is not None and registered.area_id == renamed.id:
+                    _write_area_id(hub, registered, taken.id)
+        except Exception:
+            _LOGGER.exception("Cannot rename the area %s to %s", old, name)
 
 
 @callback

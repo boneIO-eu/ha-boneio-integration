@@ -184,6 +184,22 @@ async def test_cleared_area_of_an_input_stays_in_home_assistant(
     assert registered(hass, entry, HALL_SWITCH).area_id is None
 
 
+async def test_cleared_area_of_an_input_drops_a_waiting_area(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration(with_input_device())
+    fake.call_error = NotConnected()
+    move_in_ha(hass, registered(hass, entry, HALL_SWITCH), "Hall")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    dr.async_get(hass).async_update_child_device(registered(hass, entry, HALL_SWITCH).id, area_id=None)
+
+    fake.call_error = None
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", HALL_SWITCH, "Hall")]
+    assert registered(hass, entry, HALL_SWITCH).area_id is None
+
+
 async def test_input_moved_to_an_area_goes_to_the_controller(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:

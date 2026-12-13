@@ -1,4 +1,4 @@
-"""Device areas set in Home Assistant, sent to the controllers of every entry."""
+"""Device areas and area names set in Home Assistant, sent to the controllers of every entry."""
 
 from __future__ import annotations
 
@@ -26,12 +26,14 @@ CONF_SYNC_AREAS = "sync_areas"
 
 
 class AreaSync:
-    """Follows the device registry for the hubs of every entry and sends an area changed there to its controller.
+    """Follows the device and area registries for the hubs of every entry and sends what changed to the controllers.
 
-    It lives in ``hass.data`` while at least one hub is added, and so does its registry listener. A registry write
-    made under ``own_write`` is the integration's own and is not sent. Registry listeners run inside the write, so
-    the flag covers its event as long as the write is not made from inside another event's dispatch, where Home
-    Assistant queues the event for later.
+    It lives in ``hass.data`` while at least one hub is added, and so do its registry listeners. A registry write
+    made under ``own_write`` is the integration's own: a device's area is then not sent, and an area's new name is
+    sent to every hub but the writing one. Registry listeners run inside the write, so the flag covers its event as
+    long as the write is not made from inside another event's dispatch, where Home Assistant queues the event for
+    later and the flag is already cleared when it is delivered. So the integration writes the registry only from a
+    controller's message or from setup, never from a registry listener: the listeners only start requests.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -39,11 +41,16 @@ class AreaSync:
         self.hubs: list[BoneIOHub] = []
         # The hub writing the registry now, if any.
         self.writing: BoneIOHub | None = None
-        self._unlisten: Callable[[], None] | None = None
+        # Home Assistant's area names by area id, as last seen; an area's update event does not hold the old name.
+        self.names: dict[str, str] = {area.id: area.name for area in ar.async_get(hass).async_list_areas()}
+        self._unlisten: list[Callable[[], None]] = []
 
     def add_hub(self, hub: BoneIOHub) -> None:
         if not self.hubs:
-            self._unlisten = self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._device_changed)
+            self._unlisten = [
+                self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._device_changed),
+                self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._area_changed),
+            ]
         self.hubs.append(hub)
 
     def remove_hub(self, hub: BoneIOHub) -> None:
@@ -52,9 +59,9 @@ class AreaSync:
             self.hubs.remove(hub)
         if self.hubs:
             return
-        if self._unlisten is not None:
-            self._unlisten()
-            self._unlisten = None
+        for unlisten in self._unlisten:
+            unlisten()
+        self._unlisten = []
         if self.hass.data.get(AREA_SYNC) is self:
             del self.hass.data[AREA_SYNC]
 
@@ -71,8 +78,9 @@ class AreaSync:
     def _device_changed(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
         """Send the new area of a child device whose entry syncs areas; the event holds the old one.
 
-        A cleared area of an input's device stays in Home Assistant only: on the controller it would remove the
-        input's own device for good. An input's device is one carrying an entity whose source is an input.
+        A cleared area of an input's device stays in Home Assistant only, and drops an area still waiting for it: on
+        the controller it would remove the input's own device for good. An input's device is one carrying an entity
+        whose source is an input.
         """
         data = event.data
         if data["action"] != "update" or "area_id" not in data["changes"] or self.writing is not None:
@@ -86,12 +94,35 @@ class AreaSync:
                 area = ar.async_get(self.hass).async_get_area(registered.area_id) if registered.area_id else None
                 if area is not None:
                     hub.async_push_area(device.id, area.name)
-                elif not any(
+                elif any(
                     entity.device == device.id and entity.source == SOURCE_INPUT
                     for entity in hub.client.entities.values()
                 ):
+                    hub.forget_area(device.id)
+                else:
                     hub.async_push_area(device.id, None)
             return
+
+    @callback
+    def _area_changed(self, event: Event[ar.EventAreaRegistryUpdatedData]) -> None:
+        """Keep ``names``, and send an area's new name to every hub but the writing one whose entry syncs areas.
+
+        Home Assistant fires an update also when the name stayed, so only a name that differs from ``names`` is sent.
+        """
+        data = event.data
+        if (area_id := data["area_id"]) is None:
+            return
+        if data["action"] == "remove":
+            self.names.pop(area_id, None)
+            return
+        if (area := ar.async_get(self.hass).async_get_area(area_id)) is None:
+            return
+        old, self.names[area_id] = self.names.get(area_id), area.name
+        if data["action"] != "update" or old is None or old == area.name:
+            return
+        for hub in self.hubs:
+            if hub is not self.writing and hub.sync_areas:
+                hub.async_rename_area(old, area.name)
 
 
 @callback

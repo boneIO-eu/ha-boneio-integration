@@ -72,9 +72,11 @@ class FakeClient:
         self.connected = False
         self.ready = False
         self.commands: list[tuple[str, str, dict[str, Any]]] = []
-        # Every area request, as (request, *arguments), also one that raised ``call_error``.
+        # Every area request, as (request, *arguments), also one that raised: ``call_error`` for ``set_area``,
+        # ``rename_error`` for ``rename_area``.
         self.calls: list[tuple[Any, ...]] = []
         self.call_error: BoneIOError | None = None
+        self.rename_error: BoneIOError | None = None
         # While set, an area request stays open until the test sets this event.
         self.hold: asyncio.Event | None = None
         self.start_error: BoneIOError | None = None
@@ -140,6 +142,13 @@ class FakeClient:
             await self.hold.wait()
         if self.call_error is not None:
             raise self.call_error
+
+    async def rename_area(self, area_name: str, new_name: str) -> None:
+        self.calls.append(("rename_area", area_name, new_name))
+        if self.hold is not None:
+            await self.hold.wait()
+        if self.rename_error is not None:
+            raise self.rename_error
 
 
 def _refill[T: (Area, Device, Entity)](items: dict[str, T], new: list[T]) -> None:

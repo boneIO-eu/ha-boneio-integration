@@ -14,6 +14,7 @@ from aioboneio import (
     BoneIOError,
     CertificateError,
     Client,
+    CommandError,
     Connected,
     DeviceUpdated,
     Disconnected,
@@ -39,11 +40,19 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.normalized_name_base_registry import normalize_name
 from homeassistant.util.ssl import get_default_context
 
 from .areas import CONF_SYNC_AREAS
 from .const import CONF_CA, CONF_TRUST, DOMAIN
-from .devices import async_areas_changed, async_device_updated, async_register_devices, async_remove_empty_child
+from .devices import (
+    KIND_CHILD,
+    async_areas_changed,
+    async_device_updated,
+    async_register_devices,
+    async_remove_empty_child,
+    async_take_area_renames,
+)
 
 if TYPE_CHECKING:
     from .areas import AreaSync
@@ -52,6 +61,9 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 type BoneIOConfigEntry = ConfigEntry[BoneIOHub]
+
+# The controller's answer to a rename whose new name another of its areas has.
+AREA_NAME_TAKEN = "area_name_taken"
 
 
 def unsupported_version_issue_id(entry: ConfigEntry) -> str:
@@ -99,6 +111,10 @@ class BoneIOHub:
         # Controller device id to device registry id, and the area each device last had on the controller.
         self.device_ids: dict[str, str] = {}
         self.seen_areas: dict[str, str | None] = {}
+        # The controller's area names by its area id, as of its last picture, and by area id the new names of the
+        # renames sent and not yet seen in a picture, oldest first.
+        self.area_names: dict[str, str] = {}
+        self.renames: dict[str, list[str]] = {}
         # Area names to send by controller device id, the device whose area is being sent, and the task sending them.
         self._areas_to_send: dict[str, str | None] = {}
         self._sending_area: str | None = None
@@ -173,6 +189,7 @@ class BoneIOHub:
         ir.async_delete_issue(self.hass, DOMAIN, api_refused_issue_id(self.entry))
         assert self.client.hello is not None
         self.serial = self.client.hello.serial
+        async_take_area_renames(self)
         self._unlisten = self.client.listen(self._on_message)
 
     async def async_check_authority(self) -> bool:
@@ -266,6 +283,51 @@ class BoneIOHub:
         self._areas_to_send[device_id] = name
         self._send_areas()
 
+    def forget_area(self, device_id: str) -> None:
+        """Drop the area waiting to be sent for ``device_id``; one being sent still completes."""
+        self._areas_to_send.pop(device_id, None)
+
+    @callback
+    def async_rename_area(self, old: str, new: str) -> None:
+        """Rename the controller's area named ``old``, compared as Home Assistant compares names, to ``new``.
+
+        The name compared is the one the area will have once the renames already sent are done. Nothing when the
+        controller has no such area.
+        """
+        wanted = normalize_name(old)
+        for area_id, name in self.area_names.items():
+            pending = self.renames.setdefault(area_id, [])
+            if pending:
+                name = pending[-1]
+            if area_id in self.client.areas and normalize_name(name) == wanted:
+                pending.append(new)
+                self.entry.async_create_background_task(
+                    self.hass, self._async_rename_area(area_id, name, new), f"{DOMAIN} area rename of {area_id}"
+                )
+                return
+
+    async def _async_rename_area(self, area_id: str, name: str, new: str) -> None:
+        """Send a rename once; when another area of the controller has the new name, its devices move there instead."""
+        try:
+            await self.client.rename_area(name, new)
+        except BoneIOError as err:
+            self._rename_done(area_id, new)
+            if isinstance(err, CommandError) and err.code == AREA_NAME_TAKEN:
+                for device in list(self.client.devices.values()):
+                    if device.area == area_id and device.kind == KIND_CHILD:
+                        self.async_push_area(device.id, new)
+            else:
+                _LOGGER.warning("Cannot rename the area %s to %s on %s: %s", name, new, self.entry.title, err)
+            return
+        # The controller announces the new name when it has republished its entities, which may be after its answer:
+        # the name stays expected until a picture shows it, unless the picture shows it already.
+        if (area := self.client.areas.get(area_id)) is not None and area.name == new:
+            self._rename_done(area_id, new)
+
+    def _rename_done(self, area_id: str, new: str) -> None:
+        if new in (pending := self.renames.get(area_id, [])):
+            pending.remove(new)
+
     def _send_areas(self) -> None:
         if self._areas_to_send and (self._area_sender is None or self._area_sender.done()):
             self._area_sender = self.entry.async_create_background_task(
@@ -318,6 +380,7 @@ class BoneIOHub:
                     self._write(entity)
             return
         if isinstance(message, AreasChanged):
+            async_take_area_renames(self)
             async_areas_changed(self)
             return
         if isinstance(message, EntityRemoved):
@@ -327,6 +390,7 @@ class BoneIOHub:
             self._entity_announced(message.entity)
             return
         if isinstance(message, SnapshotLoaded):
+            async_take_area_renames(self)
             async_register_devices(self)
             self._drop_missing()
             self._send_areas()
