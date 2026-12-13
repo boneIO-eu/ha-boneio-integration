@@ -363,6 +363,108 @@ async def test_rename_while_disconnected_is_seen_at_the_next_snapshot(
     assert fake.calls == []
 
 
+def disconnect(fake: FakeClient) -> None:
+    fake.push(Disconnected(error=CannotConnect("gone"), retrying=True))
+
+
+async def test_rename_while_away_is_sent_after_the_snapshot_before_the_areas(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    disconnect(fake)
+    fake.call_error = NotConnected()
+    move_in_ha(hass, registered(hass, entry, LAMP), "Salon")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    rename_in_ha(hass, "Salon", "Living room")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", LAMP, "Salon")]
+
+    fake.call_error = None
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [
+        ("set_area", LAMP, "Salon"),
+        ("rename_area", "Salon", "Living room"),
+        ("set_area", LAMP, "Living room"),
+    ]
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(fake.calls) == 3
+
+
+async def test_rename_cut_off_by_a_lost_connection_is_sent_after_the_snapshot(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    _, fake = await setup_integration()
+    fake.rename_error = NotConnected()
+    rename_in_ha(hass, "Salon", "Living room")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake.rename_error = None
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Living room"), ("rename_area", "Salon", "Living room")]
+
+
+async def test_two_renames_cut_off_are_sent_as_one(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    _, fake = await setup_integration()
+    fake.hold = asyncio.Event()
+    rename_in_ha(hass, "Salon", "Living room")
+    rename_in_ha(hass, "Living room", "Lounge")
+    fake.rename_error = NotConnected()
+    fake.hold.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake.hold = None
+    fake.rename_error = None
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls[2:] == [("rename_area", "Salon", "Lounge")]
+
+
+async def test_rename_while_away_is_dropped_with_the_option_off(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    entry, fake = await setup_integration()
+    disconnect(fake)
+    rename_in_ha(hass, "Salon", "Living room")
+    hass.config_entries.async_update_entry(entry, options={"sync_areas": False})
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+
+
+async def test_renames_while_away_are_sent_as_one(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    _, fake = await setup_integration()
+    disconnect(fake)
+    rename_in_ha(hass, "Salon", "Living room")
+    rename_in_ha(hass, "Living room", "Lounge")
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Lounge")]
+
+
+async def test_rename_back_while_away_sends_nothing(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    _, fake = await setup_integration()
+    disconnect(fake)
+    rename_in_ha(hass, "Salon", "Living room")
+    rename_in_ha(hass, "Living room", "Salon")
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+
+
+async def test_rename_while_away_is_dropped_when_the_controller_renamed_the_area(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    _, fake = await setup_integration()
+    disconnect(fake)
+    rename_in_ha(hass, "Salon", "Living room")
+    fake.load(with_area_names("blk_test01", {"salon": "Hall"}))
+    fake.push(SnapshotLoaded())
+    fake.push(SnapshotLoaded())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+
+
 async def test_first_snapshot_after_start_renames_nothing(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
