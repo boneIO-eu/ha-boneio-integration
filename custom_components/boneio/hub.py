@@ -41,6 +41,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.ssl import get_default_context
 
 from .areas import CONF_SYNC_AREAS, AreaReconciler
+from .causes import Causes
 from .const import CONF_CA, CONF_TRUST, DOMAIN
 from .devices import async_device_updated, async_register_devices, async_remove_empty_child
 from .repairs import async_update_stale_issue
@@ -108,6 +109,7 @@ class BoneIOHub:
         self._platforms_ready = False
         self._unlisten: Callable[[], None] | None = None
         self.areas = AreaReconciler(self)
+        self.causes = Causes(hass, entry.entry_id)
 
     @property
     def _issue_id(self) -> str:
@@ -280,11 +282,16 @@ class BoneIOHub:
     def _handle(self, message: Message) -> None:
         if isinstance(message, StateChanged):
             if (changed := self.objects.get(message.entity.id)) is not None:
+                if (context := self.causes.for_state(message.cause)) is not None:
+                    changed.async_set_context(context)
                 self._write(changed)
             return
         if isinstance(message, EventFired):
-            if (fire := getattr(self.objects.get(message.entity_id), "async_fire", None)) is not None:
-                self.hass.async_create_task(fire(message.event_type, message.attributes))
+            # The press's context comes first, also with no entity to fire, so the states it caused share one.
+            context = self.causes.context(message.seq) if message.seq is not None else None
+            fire = getattr(self.objects.get(message.entity_id), "async_fire", None)
+            if fire is not None and fire(message.event_type, message.attributes, context) and message.seq is not None:
+                self.causes.describe(message.seq)
             return
         if isinstance(message, DeviceUpdated):
             async_device_updated(self, message.device)
@@ -303,6 +310,7 @@ class BoneIOHub:
             self._entity_announced(message.entity)
             return
         if isinstance(message, SnapshotLoaded):
+            self.causes.clear()
             self.areas.resume()
             async_register_devices(self)
             self._drop_missing()

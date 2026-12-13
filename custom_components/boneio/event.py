@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.components.event import EventEntity
 from homeassistant.components.event.const import EventDeviceClass
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import BoneIOEntity, async_setup_platform, enum_or_none
@@ -36,10 +36,17 @@ class BoneIOEvent(BoneIOEntity, EventEntity):
     def event_types(self) -> list[str]:
         return list(self.data.event_types)
 
-    async def async_fire(self, event_type: str, attributes: Mapping[str, Any]) -> None:
-        """Record the event; a type this entity does not list is dropped."""
+    @callback
+    def async_fire(self, event_type: str, attributes: Mapping[str, Any], context: Context | None = None) -> bool:
+        """Record the event under ``context``, if given; a type this entity does not list is dropped.
+
+        Whether the event was written.
+        """
         if event_type not in self.event_types:
             _LOGGER.debug("Ignoring the event %s of %s: not one of its types", event_type, self._description.id)
-            return
+            return False
+        if context is not None:
+            self.async_set_context(context)
         self._trigger_event(event_type, dict(attributes))
         self.async_write_ha_state()
+        return True
