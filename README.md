@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/boneio/brand/dark_logo@2x.png">
+  <img src="custom_components/boneio/brand/logo@2x.png" alt="boneIO" width="292">
+</picture>
+
 # boneIO Black for Home Assistant
 
 A Home Assistant custom integration for boneIO Black controllers.
