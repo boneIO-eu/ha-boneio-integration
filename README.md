@@ -89,7 +89,7 @@ When the controller knows what changed an entity, the logbook says so next to th
 - A command from Home Assistant: the Home Assistant user, as before.
 - Other causes the controller knows: "triggered by" one of these texts: `schedule` with the schedule's name, `timer` (the automatic switch-off after a set time), `web panel`, `MQTT command`, `interlock`, `MCP`, or, for an input that has no event entity in Home Assistant, `input` with its name and the click type, for example `input Kitchen button (single)`. The entry's name follows, as "on <controller name>".
 
-The controller does not know the cause of a change made on a remote device itself, of an output of a CAN slave switched from the master, or of a change driven by a thermostat or Loxone. The entry then shows no cause. For the alarm, a zone that triggers it shows its input; the automatic disarm shows no cause.
+The controller does not know the cause of a change made on a remote device itself, of an output of a CAN slave switched from the master, or of a change driven by a thermostat or Loxone. The entry then shows no cause. For the alarm, a zone that triggers it at once shows its input. With an entry delay only the pending state shows it; the alarm that follows and the automatic disarm show no cause.
 
 This needs a controller application that sends causes (1.7 builds that have this feature). With an older application everything works as before, only without causes.
 
