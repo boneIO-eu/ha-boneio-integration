@@ -38,7 +38,7 @@ Each controller is its own entry. When one is added and others have been discove
 
 ## What appears
 
-- One device per controller, the devices reached through it (Modbus, CAN input module) and a device for each output, input and so on.
+- One device per controller, the devices reached through it (Modbus, CAN input controller) and a device for each output, input and so on.
 - When a device is first added, its area is taken from the controller. Set the areas on the controller before pairing: an entity's `entity_id` takes the area at the moment it is created.
 - Platforms in this version: switch, light, cover, valve, binary sensor, sensor, number, select, button, event, update, climate, water heater and alarm control panel.
 - The alarm control panel takes its code as text and the controller checks it. A wrong code leaves the panel as it was, with no error.
@@ -83,13 +83,13 @@ When the controller no longer reports some entities, Home Assistant offers a rep
 
 ## What switched it?
 
-When the controller knows what changed an entity, the logbook says so next to the change, as "triggered by ...".
+When the controller knows what changed an entity, the logbook says so next to the change, as "triggered by ...". For a cause that is no entity, the line is the cause itself, for example "triggered by web panel".
 
-- A wall button: an entity the button switched is "triggered by" the button's event entity.
+- A wall button: an entity the button switched is "triggered by" the button's event entity. The limits: outputs of remote devices (ESPHome, WLED, Zigbee2MQTT, MQTT remote devices) take their state from the device's own report and show no cause. An input that has no event entity in the integration (an input of an MQTT remote device, a binary sensor, an input hidden from Home Assistant) shows as `input <name> (<click>)`.
 - A command from Home Assistant: the Home Assistant user, as before.
-- Other causes the controller knows: "triggered by" the controller's name, followed by one of these texts: `schedule` with the schedule's name, `timer` (the automatic switch-off after a set time), `web panel`, `MQTT command`, `interlock`, `MCP`, or, for an input that has no event entity in Home Assistant, `input` with its name and the click type, for example `input Kitchen button (single)`.
+- Other causes the controller knows: "triggered by" one of these texts: `schedule` with the schedule's name, `timer` (the automatic switch-off after a set time), `web panel`, `MQTT command`, `interlock`, `MCP`, or, for an input that has no event entity in Home Assistant, `input` with its name and the click type, for example `input Kitchen button (single)`. The entry's name follows, as "on <controller name>".
 
-The controller does not know the cause of a change made on a remote device itself, of an output of a CAN slave switched from the master, or of a change driven by a thermostat, the alarm or Loxone. The entry then shows no cause.
+The controller does not know the cause of a change made on a remote device itself, of an output of a CAN slave switched from the master, or of a change driven by a thermostat or Loxone. The entry then shows no cause. For the alarm, a zone that triggers it shows its input; the automatic disarm shows no cause.
 
 This needs a controller application that sends causes (1.7 builds that have this feature). With an older application everything works as before, only without causes.
 
@@ -104,7 +104,7 @@ recorder:
 
 With the event left out of the recorder, the "triggered by" text of those causes disappears too, because the logbook finds the cause through the recorded event. Button and Home Assistant user causes are not affected.
 
-Not yet checked by a person: a physical button press end to end, and the exact sentence the Home Assistant interface shows.
+Checked on a controller with Home Assistant 2026.12.2, with the press simulated on the CAN bus. A press by hand is still to be done.
 
 ## Diagnostics
 
