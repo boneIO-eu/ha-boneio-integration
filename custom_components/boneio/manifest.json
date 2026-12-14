@@ -1,6 +1,7 @@
 {
   "domain": "boneio",
   "name": "boneIO Black",
+  "categories": ["hubs_protocols.building_automation"],
   "codeowners": ["@boneIO-eu"],
   "config_flow": true,
   "dependencies": ["repairs"],
