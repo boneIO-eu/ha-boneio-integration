@@ -64,7 +64,7 @@
       "invalid_host": "This is not a valid address.",
       "authority_differs": "This is another controller, or its certificate changed. Use re-authentication instead.",
       "invalid_auth_reconfigure": "The controller refused the key Home Assistant has. Use re-authentication instead.",
-      "wrong_code": "The controller refused this code. Check it against the panel, or issue a new one.",
+      "wrong_code": "The controller refused this code. Check it against the panel, or issue a new one; or something between Home Assistant and the controller answered instead of it.",
       "comparison_code_pasted": "This is the comparison code, not the pairing code. Choose \"Pair Home Assistant\" in the panel and use the code it shows.",
       "no_pairing_code": "The controller has no pairing code issued, or it expired. Choose \"Pair Home Assistant\" in the panel for a new one.",
       "update_controller": "This controller does not pair with a code yet. Update the boneIO Black application on it.",

@@ -64,7 +64,7 @@
       "invalid_host": "To nie jest prawidłowy adres.",
       "authority_differs": "To inny sterownik albo jego certyfikat się zmienił. Użyj ponownego uwierzytelnienia.",
       "invalid_auth_reconfigure": "Sterownik odrzucił klucz API, który ma Home Assistant. Użyj ponownego uwierzytelnienia.",
-      "wrong_code": "Sterownik odrzucił ten kod. Sprawdź go z panelem albo wystaw nowy.",
+      "wrong_code": "Sterownik odrzucił ten kod. Sprawdź go z panelem albo wystaw nowy; ewentualnie coś pomiędzy Home Assistant a sterownikiem odpowiedziało zamiast niego.",
       "comparison_code_pasted": "To jest kod porównawczy, a nie kod parowania. Wybierz w panelu „Sparuj Home Assistant” i użyj pokazanego kodu.",
       "no_pairing_code": "Sterownik nie ma wystawionego kodu parowania albo ten wygasł. Wybierz w panelu „Sparuj Home Assistant”, aby dostać nowy.",
       "update_controller": "Ten sterownik nie paruje jeszcze kodem. Zaktualizuj na nim aplikację boneIO Black.",

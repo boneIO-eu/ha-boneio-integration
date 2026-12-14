@@ -113,7 +113,6 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return BoneIOOptionsFlow()
 
     def __init__(self) -> None:
-        self._offer: PairingOffer | None = None
         # Set by a discovery: the address announced and the serial the controller must answer with.
         self._discovered: tuple[str, int, str] | None = None
         # Set by a reconfigure that met another authority: the new address and the offer found there.
@@ -142,11 +141,6 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
         )
-
-    def _forget_other_address(self, host: str, port: int) -> None:
-        """Drop a held offer made for another address than the one now typed."""
-        if self._offer is not None and (self._offer.host, self._offer.port) != (host, port):
-            self._offer = None
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
         """Offer a controller announced on the network, or follow a known one to its new address."""
@@ -195,13 +189,12 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_pair(self, host: str, port: int, code: str) -> ConfigFlowResult | str:
-        """Fetch the pairing offer, then pair with ``code`` (whose syntax is checked).
+        """Fetch the pairing offer afresh, then pair with ``code`` (whose syntax is checked).
 
         Returns an error code when the caller's form should be shown again with it; the flow is aborted
         when the controller cannot be trusted.
         """
-        self._forget_other_address(host, port)
-        offer = await self._async_hold_offer(host, port)
+        offer = await self._async_offer(host, port)
         if offer == "untrusted":
             return self.async_abort(reason="untrusted")
         if isinstance(offer, str):
@@ -230,20 +223,6 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
             )
         # A key exists on the controller from here on: never ask for the code again.
         return await self._async_finish(session, offer, key, name)
-
-    async def _async_hold_offer(self, host: str, port: int) -> PairingOffer | str:
-        """The one offer of this attempt, fetched only while none is held.
-
-        Of runs fetching at the same time, the first to complete takes hold; the others drop their own result and
-        answer with the held offer, so every form shows the same code and a confirmation can only be for it.
-        """
-        if self._offer is None:
-            offer = await self._async_offer(host, port)
-            if self._offer is None:
-                if isinstance(offer, str):
-                    return offer
-                self._offer = offer
-        return self._offer
 
     async def _async_offer(self, host: str, port: int) -> PairingOffer | str:
         """The controller's pairing offer, or the error code of why there is none; ``untrusted`` ends the flow."""
@@ -337,7 +316,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = _syntax_error(user_input[CONF_CODE])
             if not errors:
-                offer = await self._async_hold_offer(data[CONF_HOST], data[CONF_PORT])
+                offer = await self._async_offer(data[CONF_HOST], data[CONF_PORT])
                 if offer == "untrusted":
                     return self.async_abort(reason="untrusted")
                 if isinstance(offer, str):

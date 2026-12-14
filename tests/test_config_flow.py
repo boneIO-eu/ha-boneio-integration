@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from base64 import b64encode
 from dataclasses import replace
 from typing import Any
@@ -19,7 +18,6 @@ from aioboneio import (
     NotReady,
     PairingError,
     PairingNotSupported,
-    PairingOffer,
     RateLimited,
     UnsupportedVersion,
     WrongCode,
@@ -247,11 +245,23 @@ async def test_no_hello_after_the_key_aborts_naming_it(hass: HomeAssistant, mock
     assert result["description_placeholders"]["name"].startswith("Home Assistant")
 
 
-async def test_a_failed_fetch_leaves_no_offer(hass: HomeAssistant, mocks: Mocks) -> None:
-    mocks.fetch.side_effect = CannotConnect()
+async def test_a_retry_fetches_a_new_offer(hass: HomeAssistant, mocks: Mocks) -> None:
+    """A wrong code, as when the authority changed in between, does not pin the first offer for the retries."""
+    first = offer()
+    second = replace(offer(), ca=b"\x30\x03new")
+    mocks.fetch.return_value = first
+    mocks.pair.side_effect = WrongCode()
     result = await _start(hass, PAIR)
-    assert result["errors"] == {"base": "cannot_connect"}
-    assert hass.config_entries.flow._progress[result["flow_id"]]._offer is None
+    assert result["errors"] == {"base": "wrong_code"}
+    good = mocks.pair.return_value
+    mocks.pair.side_effect = None
+    mocks.pair.return_value = good
+    mocks.fetch.return_value = second
+    result = await _submit(hass, result, PAIR)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mocks.fetch.await_count == 2
+    assert mocks.pair.await_args_list[-1].args[1] is second
+    assert result["data"]["ca"] == b64encode(b"\x30\x03new").decode()
 
 
 async def test_known_address_aborts_before_any_request(hass: HomeAssistant, mocks: Mocks) -> None:
@@ -287,31 +297,3 @@ async def test_an_empty_post_to_the_pair_form_is_refused(hass: HomeAssistant, mo
     with pytest.raises(InvalidData):
         await _submit(hass, result, {})
     assert mocks.pair.await_count == 0
-
-
-async def test_concurrent_hosts_use_the_first_offer(hass: HomeAssistant, mocks: Mocks) -> None:
-    """Of two addresses typed at once, the first offer to arrive is the attempt's only one; the code goes to it."""
-    result = await _start(hass)
-    first_offer = replace(offer(), host="first.local")
-    second_offer = replace(offer(), ca=b"\x30\x03evil", host="second.local")
-    answers: list[asyncio.Future[PairingOffer]] = [hass.loop.create_future(), hass.loop.create_future()]
-    pending = iter(answers)
-
-    async def fetch(*args: Any, **kwargs: Any) -> PairingOffer:
-        return await next(pending)
-
-    mocks.fetch.side_effect = fetch
-    mocks.pair.side_effect = WrongCode()
-    configure = hass.config_entries.flow.async_configure
-    tab1 = hass.async_create_task(
-        configure(result["flow_id"], {"host": "first.local", "port": 8443, "code": PAIRING_CODE})
-    )
-    tab2 = hass.async_create_task(
-        configure(result["flow_id"], {"host": "second.local", "port": 8443, "code": PAIRING_CODE})
-    )
-    await asyncio.sleep(0)
-    answers[0].set_result(first_offer)
-    await tab1
-    answers[1].set_result(second_offer)
-    await tab2
-    assert mocks.pair.await_args_list[0].args[1] is first_offer

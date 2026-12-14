@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from base64 import b64encode
 from collections.abc import Iterator
 from dataclasses import replace
@@ -21,7 +20,6 @@ from aioboneio import (
     NotEnabled,
     PairingError,
     PairingNotSupported,
-    PairingOffer,
     RateLimited,
     WrongCode,
 )
@@ -290,33 +288,21 @@ async def test_untrusted_offer_aborts_without_a_code(hass: HomeAssistant, flow: 
     assert flow.client.start.await_count == 0
 
 
-async def test_concurrent_offers_use_the_first_one(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
-    """The first offer to arrive is the attempt's only one: the code goes to it, and its authority is stored."""
+async def test_a_retry_fetches_a_new_offer(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
     entry = pinned_entry(hass, OLD_DER)
-    genuine = offer()
-    other = replace(offer(), ca=b"\x30\x03evil")
-    result = await _form(hass, entry)
-    answers: list[asyncio.Future[PairingOffer]] = [hass.loop.create_future(), hass.loop.create_future()]
-    pending = iter(answers)
-
-    async def fetch(*args: Any, **kwargs: Any) -> PairingOffer:
-        return await next(pending)
-
-    flow.fetch.side_effect = fetch
     flow.pair.side_effect = WrongCode()
-    first = hass.async_create_task(_submit(hass, result, CODE))
-    second = hass.async_create_task(_submit(hass, result, CODE))
-    await asyncio.sleep(0)
-    answers[0].set_result(genuine)
-    await first
-    answers[1].set_result(other)
-    await second
-    assert all(call.args[1] is genuine for call in flow.pair.await_args_list)
+    result = await _submit(hass, await _form(hass, entry), CODE)
+    assert result["errors"] == {"base": "wrong_code"}
     flow.pair.side_effect = None
+    flow.pair.return_value = Key.from_dict(NEW_KEY)
+    fresh = replace(offer(), ca=b"\x30\x03new")
+    flow.fetch.return_value = fresh
     result = await _submit(hass, result, CODE)
     await hass.async_block_till_done()
     assert result["reason"] == "reauth_successful"
-    assert entry.data["ca"] == b64encode(DER).decode()
+    assert flow.fetch.await_count == 2
+    assert flow.pair.await_args_list[-1].args[1] is fresh
+    assert entry.data["ca"] == b64encode(b"\x30\x03new").decode()
 
 
 async def test_certificate_error_with_same_authority_keeps_retrying(

@@ -258,3 +258,16 @@ async def test_manual_add_with_only_its_own_discovery_has_no_next_flow(hass: Hom
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "next_flow" not in result
+
+
+async def test_confirm_retry_fetches_a_new_offer(hass: HomeAssistant, mocks: Mocks) -> None:
+    mocks.pair.side_effect = WrongCode()
+    result = await _finish(hass, await _discover(hass, info()))
+    assert result["errors"] == {"base": "wrong_code"}
+    mocks.pair.side_effect = None
+    fresh = replace(offer(), ca=b"\x30\x03new")
+    mocks.fetch.return_value = fresh
+    result = await _finish(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mocks.fetch.await_count == 2
+    assert mocks.pair.await_args_list[-1].args[1] is fresh
