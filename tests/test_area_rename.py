@@ -532,3 +532,20 @@ async def test_new_area_with_the_old_name_of_a_rename_not_sent_yet_keeps_its_nam
     fake.push(SnapshotLoaded())
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls == [("rename_area", "Salon", "Living room"), ("set_area", PORCH, "Salon")]
+
+
+async def test_rename_not_permitted_is_not_sent(
+    hass: HomeAssistant, setup_integration: SetupIntegration, caplog
+) -> None:
+    _, fake = await setup_integration()
+    fake.permissions = {**fake.permissions, "area_names": False}
+    rename_in_ha(hass, "Salon", "Living room")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+    assert ha_area(hass, "Living room")
+    assert caplog.text.count("does not take area names") == 1
+
+    fake.permissions = {**fake.permissions, "area_names": True}
+    rename_in_ha(hass, "Living room", "Lounge")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("rename_area", "Salon", "Lounge")]

@@ -5,6 +5,7 @@
 ## 0.6.0
 
 - A name given in Home Assistant to a controller's device, or to the device's main entity, is sent to the controller, which keeps it and sends it back. Home Assistant's own override is then cleared, so the controller's name is the only one. It needs a controller that allows names from Home Assistant (a setting in its panel, off by default); when the controller refuses, or does not allow it, the name stays set in Home Assistant only, as before. Setting the default name again sends nothing. Other entities keep their names local to Home Assistant.
+- An area, or the rename of an area, is not sent to a controller that does not allow it (settings in its panel); Home Assistant keeps its value, and it is logged once. Until now the controller refused it and the area was put back.
 - Requires `aioboneio` 0.3.0.
 
 ## 0.5.0

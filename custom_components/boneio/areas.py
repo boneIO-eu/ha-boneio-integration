@@ -375,6 +375,8 @@ class AreaReconciler:
         self._unsaved = False
         # Controller device ids registered for the first time and not yet through a pass.
         self._new: set[str] = set()
+        # Devices and areas whose refusal by the controller's permissions is already logged.
+        self._unpermitted: set[str] = set()
         self._dirty = False
         self._running = False
         self._paused = True
@@ -453,6 +455,23 @@ class AreaReconciler:
         """Send ``request`` and remember its answer; a lost connection pauses, a rate limit waits."""
         client = self.hub.client
         error: str | None = None
+        key, permission, what = (
+            (request.device, "areas", "areas")
+            if isinstance(request, SetArea)
+            else (request.area, "area_names", "area names")
+        )
+        if not client.permissions.get(permission):
+            # Settled as a refusal is: Home Assistant keeps its value, and nothing is sent.
+            if key not in self._unpermitted:
+                self._unpermitted.add(key)
+                _LOGGER.info(
+                    "%s does not take %s from Home Assistant; %s stays set here", self.hub.entry.title, what, key
+                )
+            settle(self.state, request, self._views(), "")
+            self._save()
+            self._dirty = True
+            return
+        self._unpermitted.discard(key)
         try:
             match request:
                 case SetArea(device, name, _):

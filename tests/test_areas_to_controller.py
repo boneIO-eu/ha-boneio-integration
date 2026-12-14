@@ -305,3 +305,22 @@ async def test_option_turned_off_sends_nothing_after_a_move_that_did_not_get_thr
     fake.push(SnapshotLoaded())
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake.calls == [("set_area", BLIND, "Kitchen")]
+
+
+async def test_area_not_permitted_is_not_sent_and_stays(
+    hass: HomeAssistant, setup_integration: SetupIntegration, caplog
+) -> None:
+    entry, fake = await setup_integration()
+    fake.permissions = {**fake.permissions, "areas": False}
+    move_in_ha(hass, registered(hass, entry, BLIND), "Kitchen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    move_in_ha(hass, registered(hass, entry, BLIND), "Office")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == []
+    assert area_name(hass, registered(hass, entry, BLIND)) == "Office"
+    assert caplog.text.count("does not take areas") == 1
+
+    fake.permissions = {**fake.permissions, "areas": True}
+    move_in_ha(hass, registered(hass, entry, BLIND), "Garage")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.calls == [("set_area", BLIND, "Garage")]
