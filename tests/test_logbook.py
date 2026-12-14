@@ -52,12 +52,23 @@ async def test_each_kind_has_its_words(hass: HomeAssistant, cause: dict[str, str
     entry = MockConfigEntry(domain=DOMAIN, title="Kitchen")
     entry.add_to_hass(hass)
     described = describer(hass)(SimpleNamespace(data={"entry_id": entry.entry_id, **cause}))
-    assert described == {"name": "Kitchen", "message": message}
+    assert described == {"name": message, "message": "on Kitchen"}
 
 
 async def test_a_cause_of_an_entry_gone_goes_by_the_product_name(hass: HomeAssistant) -> None:
     described = describer(hass)(SimpleNamespace(data={"entry_id": "gone", "kind": "timer"}))
-    assert described == {"name": "boneIO Black", "message": "timer"}
+    assert described == {"name": "timer", "message": "on boneIO Black"}
+
+
+@pytest.mark.parametrize(
+    ("data", "name"),
+    [({}, "unknown cause"), ({"kind": "timer"}, "timer"), ({"entry_id": "gone"}, "unknown cause")],
+)
+async def test_a_cause_event_from_someone_else_without_the_fields_does_not_raise(
+    hass: HomeAssistant, data: dict[str, str], name: str
+) -> None:
+    described = describer(hass)(SimpleNamespace(data=data))
+    assert described == {"name": name, "message": "on boneIO Black"}
 
 
 async def logbook_entries(hass: HomeAssistant, client: Any, start: Any) -> list[dict[str, Any]]:
@@ -92,4 +103,5 @@ async def test_the_logbook_names_the_cause(
     by_entity = {entry.get("entity_id"): entry for entry in entries}
     assert by_entity[hall]["context_entity_id"] == button
     assert by_entity[pump]["context_event_type"] == EVENT_CAUSE
-    assert by_entity[pump]["context_message"] == "schedule Morning"
+    assert by_entity[pump]["context_name"] == "schedule Morning"
+    assert by_entity[pump]["context_message"] == "on blk_test01"

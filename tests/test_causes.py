@@ -79,6 +79,23 @@ async def test_a_press_with_no_event_entity_is_described_by_an_event(
     assert state(hass, "light", HALL).context.id == causes[0].context.id
 
 
+async def test_event_reports_of_one_hold_with_the_same_number_share_a_context_and_fire_no_second_cause(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    _, fake = await setup_integration()
+    causes = async_capture_events(hass, EVENT_CAUSE)
+    fake.push(EventFired(entity_id=INPUT, event_type="long", attributes={}, seq=8))
+    await hass.async_block_till_done()
+    first = state(hass, "event", INPUT).context.id
+    fake.push(EventFired(entity_id=INPUT, event_type="long", attributes={}, seq=8))
+    await hass.async_block_till_done()
+    assert state(hass, "event", INPUT).context.id == first
+    assert causes == []
+    fake.push(EventFired(entity_id="boneio_blk_test01_eventgone", event_type="long", attributes={}, seq=8))
+    await hass.async_block_till_done()
+    assert causes == []
+
+
 async def test_a_command_from_home_assistant_keeps_its_context(
     hass: HomeAssistant, setup_integration: SetupIntegration
 ) -> None:
