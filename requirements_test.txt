@@ -1,4 +1,4 @@
-aioboneio==0.2.0
+aioboneio==0.3.0
 pytest-homeassistant-custom-component==0.13.375
 mypy
 ruff

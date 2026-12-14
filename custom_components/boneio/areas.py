@@ -13,6 +13,7 @@ from aioboneio import BoneIOError, CommandError, NotConnected
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.normalized_name_base_registry import normalize_name
 from homeassistant.helpers.storage import Store
@@ -43,10 +44,10 @@ RATE_LIMIT_WAIT = 60
 
 
 class AreaSync:
-    """The one listener of the device and area registries for the hubs of every entry.
+    """The one listener of the device, entity and area registries for the hubs of every entry.
 
     It lives in ``hass.data`` while at least one hub is added, and so do its registry listeners. A device's area
-    change wakes the hub that registered the device; any change of an area wakes every hub. A device gone from the
+    change wakes the hub that registered the device; any change of an area wakes every hub; a name set for a device or its main entity goes to the hub's ``names``. A device gone from the
     registry, however it went, leaves the hub that registered it along with what that hub remembers of its area.
     """
 
@@ -60,6 +61,7 @@ class AreaSync:
             self._unlisten = [
                 self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._device_changed),
                 self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._area_changed),
+                self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._entity_changed),
             ]
         self.hubs.append(hub)
 
@@ -85,12 +87,21 @@ class AreaSync:
                         del hub.device_ids[device_id]
                         hub.areas.forget(device_id)
             return
-        if data["action"] != "update" or "area_id" not in data["changes"]:
+        if data["action"] != "update":
             return
         for hub in self.hubs:
             if hub.registry_device(data["device_id"]) is not None:
-                hub.areas.kick()
+                if "name_by_user" in data["changes"]:
+                    hub.names.device_renamed(data["device_id"])
+                if "area_id" in data["changes"]:
+                    hub.areas.kick()
                 return
+
+    @callback
+    def _entity_changed(self, event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        if event.data["action"] == "update" and "name" in event.data["changes"]:
+            for hub in self.hubs:
+                hub.names.entity_renamed(event.data["entity_id"])
 
     @callback
     def _area_changed(self, event: Event[ar.EventAreaRegistryUpdatedData]) -> None:

@@ -2,6 +2,11 @@
 
 0.4.0 is the first published release; the earlier versions were used only in development.
 
+## 0.6.0
+
+- A name given in Home Assistant to a controller's device, or to the device's main entity, is sent to the controller, which keeps it and sends it back. Home Assistant's own override is then cleared, so the controller's name is the only one. It needs a controller that allows names from Home Assistant (a setting in its panel, off by default); when the controller refuses, or does not allow it, the name stays set in Home Assistant only, as before. Setting the default name again sends nothing. Other entities keep their names local to Home Assistant.
+- Requires `aioboneio` 0.3.0.
+
 ## 0.5.0
 
 - A controller is added with a one-time pairing code from its panel (Settings → Home Assistant → "Pair Home Assistant"), instead of the administrator's password and a comparison of codes by eye. The code proves the controller to Home Assistant and Home Assistant to the controller, so a controller with a swapped certificate authority cannot make a key. It needs a controller application with pairing codes (1.7 builds); an older one is told to update.

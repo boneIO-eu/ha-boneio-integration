@@ -77,6 +77,10 @@ class FakeClient:
         self.calls: list[tuple[Any, ...]] = []
         self.call_error: BoneIOError | None = None
         self.rename_error: BoneIOError | None = None
+        # What the controller allows; names are off until a test turns them on. ``rename`` appends to ``calls`` as
+        # ("rename", device, name) and raises ``name_error``.
+        self.permissions = {"control": True, "system": True, "areas": True, "area_names": True, "names": False}
+        self.name_error: BoneIOError | None = None
         # While set, an area request stays open until the test sets this event.
         self.hold: asyncio.Event | None = None
         self.start_error: BoneIOError | None = None
@@ -142,6 +146,11 @@ class FakeClient:
             await self.hold.wait()
         if self.call_error is not None:
             raise self.call_error
+
+    async def rename(self, device_id: str, name: str) -> None:
+        self.calls.append(("rename", device_id, name))
+        if self.name_error is not None:
+            raise self.name_error
 
     async def rename_area(self, area_name: str, new_name: str) -> None:
         self.calls.append(("rename_area", area_name, new_name))

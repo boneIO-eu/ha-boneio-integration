@@ -44,6 +44,7 @@ from .areas import CONF_SYNC_AREAS, AreaReconciler
 from .causes import Causes
 from .const import CONF_CA, CONF_TRUST, DOMAIN
 from .devices import async_device_updated, async_register_devices, async_remove_empty_child
+from .names import NameSender
 from .repairs import async_update_stale_issue
 
 if TYPE_CHECKING:
@@ -109,6 +110,7 @@ class BoneIOHub:
         self._platforms_ready = False
         self._unlisten: Callable[[], None] | None = None
         self.areas = AreaReconciler(self)
+        self.names = NameSender(self)
         self.causes = Causes(hass, entry.entry_id)
 
     @property
@@ -202,6 +204,7 @@ class BoneIOHub:
             self._unlisten = None
         await self.client.stop()
         await self.areas.async_stop()
+        await self.names.async_stop()
 
     def add_platform(
         self,
