@@ -9,22 +9,24 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aioboneio import CannotConnect, InvalidAuth, PairingError
+from aioboneio import CannotConnect, InvalidAuth, Key, PairingError, WrongCode
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import DER, HELLO, KEY, offer
+from .conftest import COMPARISON, DER, HELLO, KEY, PAIRING_CODE, offer
 from .test_zeroconf import _discover, info
 
 NEW_ADDRESS = {"host": "new.local", "port": 9443}
+NEW_KEY = {**KEY, "id": "key2", "secret": "secret2"}
+CODE = {"code": PAIRING_CODE}
 
 
 class Flow:
-    def __init__(self, fetch: AsyncMock, create: AsyncMock, client: MagicMock) -> None:
-        self.fetch, self.create, self.client = fetch, create, client
+    def __init__(self, fetch: AsyncMock, pair: AsyncMock, client: MagicMock) -> None:
+        self.fetch, self.pair, self.client = fetch, pair, client
 
 
 @pytest.fixture
@@ -35,11 +37,13 @@ def flow() -> Iterator[Flow]:
     client.stop = AsyncMock()
     with (
         patch("custom_components.boneio.config_flow.fetch_pairing", AsyncMock(return_value=offer())) as fetch,
-        patch("custom_components.boneio.config_flow.create_key", AsyncMock()) as create,
+        patch(
+            "custom_components.boneio.config_flow.pair_with_code", AsyncMock(return_value=Key.from_dict(NEW_KEY))
+        ) as pair,
         patch("custom_components.boneio.config_flow.Client", return_value=client),
         patch("custom_components.boneio.async_setup_entry", return_value=True),
     ):
-        yield Flow(fetch, create, client)
+        yield Flow(fetch, pair, client)
 
 
 def make_entry(hass: HomeAssistant, trust: str = "pinned") -> MockConfigEntry:
@@ -77,7 +81,7 @@ async def test_new_address_is_saved_and_the_entry_reloaded(hass: HomeAssistant, 
     assert (entry.data["host"], entry.data["port"]) == ("new.local", 9443)
     assert entry.data["key"] == KEY
     assert flow.fetch.await_args.args[1:] == ("new.local", 9443)
-    assert flow.create.await_count == 0
+    assert flow.pair.await_count == 0
     assert flow.client.stop.await_count == 1
 
 
@@ -90,23 +94,85 @@ async def test_hostname_entry_changes_its_host(hass: HomeAssistant, flow: Flow) 
     assert entry.data["trust"] == "hostname"
 
 
-async def test_another_authority_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
-    flow.fetch.return_value = replace(offer(), ca=b"\x30\x03xxx")
+async def test_unchanged_authority_asks_for_no_code(hass: HomeAssistant, flow: Flow) -> None:
+    entry = make_entry(hass)
+    result = await submit(hass, entry, NEW_ADDRESS)
+    assert result["reason"] == "reconfigure_successful"
+    assert flow.pair.await_count == 0
+
+
+async def test_another_authority_asks_for_a_pairing_code(hass: HomeAssistant, flow: Flow) -> None:
+    new_der = b"\x30\x03xxx"
+    flow.fetch.return_value = replace(offer(), ca=new_der, host="new.local", port=9443)
     entry = make_entry(hass)
     result = await submit(hass, entry, NEW_ADDRESS)
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "authority_differs"}
-    assert flow.client.start.await_count == 0
+    assert result["step_id"] == "reconfigure_code"
+    assert flow.pair.await_count == 0
     assert entry.data["host"] == "ctl.local"
-    assert flow.create.await_count == 0
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODE)
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert (entry.data["host"], entry.data["port"]) == ("new.local", 9443)
+    assert entry.data["ca"] == b64encode(new_der).decode()
+    assert entry.data["key"] == NEW_KEY
+    assert flow.pair.call_args.args[2] == PAIRING_CODE
+    assert flow.pair.call_args.args[1].host == "new.local"
 
 
-async def test_another_trust_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
-    flow.fetch.return_value = offer("hostname")
+async def test_another_trust_asks_for_a_pairing_code(hass: HomeAssistant, flow: Flow) -> None:
+    flow.fetch.return_value = replace(offer("hostname"), host="new.local", port=9443)
     entry = make_entry(hass)
     result = await submit(hass, entry, NEW_ADDRESS)
-    assert result["errors"] == {"base": "authority_differs"}
+    assert result["step_id"] == "reconfigure_code"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODE)
+    assert result["reason"] == "reconfigure_successful"
+    assert (entry.data["trust"], entry.data["ca"]) == ("hostname", None)
+
+
+async def _to_code_step(hass: HomeAssistant, flow: Flow) -> tuple[Any, MockConfigEntry]:
+    flow.fetch.return_value = replace(offer(), ca=b"\x30\x03xxx")
+    entry = make_entry(hass)
+    return await submit(hass, entry, NEW_ADDRESS), entry
+
+
+async def test_the_code_step_refuses_bad_codes(hass: HomeAssistant, flow: Flow) -> None:
+    result, entry = await _to_code_step(hass, flow)
+    configure = hass.config_entries.flow.async_configure
+    result = await configure(result["flow_id"], {"code": "nope"})
+    assert result["errors"] == {"code": "invalid_code"}
+    result = await configure(result["flow_id"], {"code": COMPARISON})
+    assert result["errors"] == {"base": "comparison_code_pasted"}
+    flow.pair.side_effect = WrongCode()
+    result = await configure(result["flow_id"], CODE)
+    assert result["errors"] == {"base": "wrong_code"}
     assert entry.data["host"] == "ctl.local"
+    flow.pair.side_effect = PairingError("bad")
+    result = await configure(result["flow_id"], CODE)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "pairing_failed"
+    assert entry.data["host"] == "ctl.local"
+    assert entry.data["key"] == KEY
+
+
+async def test_the_code_step_of_another_controller_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
+    result, entry = await _to_code_step(hass, flow)
+    flow.client.hello = replace(HELLO, serial="blk_other")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODE)
+    assert result["reason"] == "wrong_device"
+    assert result["description_placeholders"]["name"] == flow.pair.call_args.kwargs["name"]
+    assert entry.data["host"] == "ctl.local"
+    assert entry.data["key"] == KEY
+
+
+async def test_the_code_step_needs_an_offer(hass: HomeAssistant, flow: Flow) -> None:
+    result, _ = await _to_code_step(hass, flow)
+    handler = hass.config_entries.flow._progress[result["flow_id"]]
+    handler._moved = None
+    assert (await handler.async_step_reconfigure_code(CODE))["reason"] == "untrusted"
+    assert flow.pair.await_count == 0
 
 
 async def test_another_serial_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
@@ -116,7 +182,7 @@ async def test_another_serial_changes_nothing(hass: HomeAssistant, flow: Flow) -
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_wrong_device"
     assert entry.data["host"] == "ctl.local"
-    assert flow.create.await_count == 0
+    assert flow.pair.await_count == 0
 
 
 async def test_refused_key_changes_nothing(hass: HomeAssistant, flow: Flow) -> None:
@@ -137,11 +203,12 @@ async def test_untrusted_offer_ends_the_flow(hass: HomeAssistant, flow: Flow) ->
 
 
 async def test_each_submit_fetches_its_own_offer(hass: HomeAssistant, flow: Flow) -> None:
-    flow.fetch.return_value = replace(offer(), ca=b"\x30\x03xxx")
+    flow.fetch.side_effect = CannotConnect()
     entry = make_entry(hass)
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "a.local", "port": 1})
-    assert result["errors"] == {"base": "authority_differs"}
+    assert result["errors"] == {"base": "cannot_connect"}
+    flow.fetch.side_effect = None
     flow.fetch.return_value = offer()
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "b.local", "port": 2})
     assert result["reason"] == "reconfigure_successful"

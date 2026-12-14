@@ -3,7 +3,27 @@
     "step": {
       "user": {
         "title": "Dodaj sterownik boneIO Black",
-        "description": "Wprowadź adres sterownika. Natywne API musi być włączone w panelu sterownika.",
+        "menu_options": {
+          "pair": "Sparuj kodem z panelu",
+          "key_address": "Mam klucz integracji"
+        }
+      },
+      "pair": {
+        "title": "Sparuj kodem",
+        "description": "W panelu sterownika otwórz Ustawienia → Home Assistant i wybierz „Sparuj Home Assistant”. Wprowadź adres sterownika i kod, który pokaże panel. Natywne API musi być włączone w panelu.",
+        "data": {
+          "host": "Adres",
+          "port": "Port",
+          "code": "Kod parowania"
+        },
+        "data_description": {
+          "host": "Adres sterownika albo nazwa z jego certyfikatu, jeśli zainstalowano własny.",
+          "code": "Pokazuje go panel sterownika w sekcji Ustawienia → Home Assistant → „Sparuj Home Assistant”. Jest ważny 10 minut i działa jednorazowo."
+        }
+      },
+      "key_address": {
+        "title": "Dodaj kluczem integracji",
+        "description": "Wprowadź adres sterownika. Potrzebny będzie klucz integracji utworzony w jego panelu.",
         "data": {
           "host": "Adres",
           "port": "Port"
@@ -12,64 +32,64 @@
           "host": "Adres sterownika albo nazwa z jego certyfikatu, jeśli zainstalowano własny."
         }
       },
-      "code": {
+      "key_code": {
         "title": "Porównaj kod",
         "description": "Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam.",
         "data": {
           "codes_match": "Panel pokazuje dokładnie ten kod"
         }
       },
+      "key": {
+        "title": "Klucz integracji",
+        "description": "Wklej klucz integracji. Zostanie od razu odnowiony i zapisany będzie tylko nowy.",
+        "data": {
+          "integration_key": "Klucz integracji"
+        }
+      },
       "discovery_confirm": {
         "title": "Dodać {name}?",
-        "description": "W sieci znaleziono sterownik boneIO Black o nazwie {name} (numer seryjny {serial}). Dodać go do Home Assistant?"
-      },
-      "credentials": {
-        "title": "Zaloguj się jako administrator",
-        "description": "Wprowadź nazwę użytkownika i hasło administratora sterownika. Posłużą jednorazowo do utworzenia klucza API i nie zostaną zapisane.",
+        "description": "W sieci znaleziono sterownik boneIO Black o nazwie {name} (numer seryjny {serial}). Aby go dodać, otwórz jego panel, przejdź do Ustawienia → Home Assistant, wybierz „Sparuj Home Assistant” i wprowadź pokazany kod.",
         "data": {
-          "username": "Nazwa użytkownika",
-          "password": "Hasło"
+          "code": "Kod parowania"
+        },
+        "data_description": {
+          "code": "Pokazuje go panel sterownika w sekcji Ustawienia → Home Assistant → „Sparuj Home Assistant”. Jest ważny 10 minut i działa jednorazowo."
         }
       },
       "reauth_confirm": {
         "title": "Uwierzytelnij ponownie {name}",
-        "description": "Nie udało się pobrać danych parowania sterownika spod jego adresu. Zatwierdź, aby spróbować ponownie."
-      },
-      "reauth_code": {
-        "title": "Urząd certyfikacji sterownika się zmienił",
-        "description": "{name} nie potwierdza już swojej tożsamości certyfikatem urzędu certyfikacji, który zna Home Assistant. Jego kod to:\n\n**{old_code}**\n\nSterownik oferuje teraz nowy urząd certyfikacji, którego kod to:\n\n**{new_code}**\n\nSterownik tworzy nowy urząd certyfikacji, gdy zmienia się jego nazwa hosta albo system zostanie zainstalowany od nowa. Kontynuuj tylko wtedy, gdy panel sterownika pokazuje dokładnie nowy kod w sekcji Ustawienia → Home Assistant; w przeciwnym razie pod tym adresem może odpowiadać coś innego.",
-        "data": {
-          "codes_match": "Kody są takie same"
+        "description": "Nie udało się pobrać danych parowania sterownika spod jego adresu. Zatwierdź, aby spróbować ponownie.",
+        "menu_options": {
+          "reauth_pair": "Sparuj kodem z panelu",
+          "reauth_key": "Mam klucz integracji"
         }
       },
-      "reauth_code_new_only": {
-        "title": "Certyfikat sterownika się zmienił",
-        "description": "{name} nie używa już certyfikatu zainstalowanego przez właściciela i potwierdza swoją tożsamość własnym urzędem certyfikacji. Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{new_code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam.",
+      "reauth_pair": {
+        "title": "Sparuj ponownie {name}",
+        "description": "Klucz Home Assistant został odrzucony albo zmienił się urząd certyfikacji sterownika. W panelu sterownika otwórz Ustawienia → Home Assistant, wybierz „Sparuj Home Assistant” i wprowadź pokazany kod. Kod potwierdza też nowy urząd certyfikacji.",
         "data": {
-          "codes_match": "Panel pokazuje dokładnie ten kod"
-        }
-      },
-      "reauth_code_old_only": {
-        "title": "Certyfikat sterownika się zmienił",
-        "description": "{name} nie potwierdza już swojej tożsamości własnym urzędem certyfikacji (kod **{old_code}**), tylko okazuje certyfikat sprawdzany względem systemowych urzędów certyfikacji, tak jak po zainstalowaniu własnego certyfikatu przez właściciela. Kontynuuj tylko wtedy, gdy wiesz, że taki certyfikat zainstalowano na sterowniku.",
-        "data": {
-          "codes_match": "Wiem, że certyfikat zainstalowano na sterowniku"
-        }
-      },
-      "reauth_credentials": {
-        "title": "Zaloguj się ponownie do {name}",
-        "description": "Wprowadź nazwę użytkownika i hasło administratora sterownika. Posłużą jednorazowo do utworzenia nowego klucza API i nie zostaną zapisane.",
-        "data": {
-          "username": "Nazwa użytkownika",
-          "password": "Hasło"
+          "code": "Kod parowania"
+        },
+        "data_description": {
+          "code": "Pokazuje go panel sterownika w sekcji Ustawienia → Home Assistant → „Sparuj Home Assistant”. Jest ważny 10 minut i działa jednorazowo."
         }
       },
       "reconfigure": {
         "title": "Zmień adres sterownika",
-        "description": "Wprowadź nowy adres sterownika. Musi to być ten sam sterownik, osiągany kluczem API, który Home Assistant już ma.",
+        "description": "Wprowadź nowy adres sterownika. Musi to być ten sam sterownik. Jeśli potwierdza swoją tożsamość innym urzędem certyfikacji niż ten, który zna Home Assistant, zostaniesz poproszony o kod parowania.",
         "data": {
           "host": "Adres",
           "port": "Port"
+        }
+      },
+      "reconfigure_code": {
+        "title": "Sparuj pod nowym adresem",
+        "description": "Sterownik pod tym adresem potwierdza swoją tożsamość innym urzędem certyfikacji. W jego panelu otwórz Ustawienia → Home Assistant, wybierz „Sparuj Home Assistant” i wprowadź pokazany kod.",
+        "data": {
+          "code": "Kod parowania"
+        },
+        "data_description": {
+          "code": "Pokazuje go panel sterownika w sekcji Ustawienia → Home Assistant → „Sparuj Home Assistant”. Jest ważny 10 minut i działa jednorazowo."
         }
       }
     },
@@ -82,11 +102,15 @@
       "certificate": "Certyfikat sterownika nie przechodzi weryfikacji. Jeśli zainstalowano własny certyfikat, wprowadź jako adres nazwę z tego certyfikatu.",
       "reauth_certificate": "Certyfikat sterownika nie przechodzi weryfikacji i nic do niego nie wysłano. Jeśli sterownik dopiero się uruchomił po zaniku zasilania, spróbuj ponownie za kilka minut; jeśli właściciel zainstalował certyfikat, musi być on ważny dla adresu sterownika.",
       "invalid_host": "To nie jest prawidłowy adres.",
-      "invalid_auth": "Nazwa użytkownika lub hasło zostały odrzucone.",
-      "not_admin": "To konto nie jest kontem administratora.",
       "codes_not_confirmed": "Nic nie wysłano do sterownika. Zaznacz pole dopiero po sprawdzeniu tego, o co prosi ten krok.",
       "authority_differs": "To inny sterownik albo jego certyfikat się zmienił. Użyj ponownego uwierzytelnienia.",
-      "invalid_auth_reconfigure": "Sterownik odrzucił klucz API, który ma Home Assistant. Użyj ponownego uwierzytelnienia."
+      "invalid_auth_reconfigure": "Sterownik odrzucił klucz API, który ma Home Assistant. Użyj ponownego uwierzytelnienia.",
+      "wrong_code": "Sterownik odrzucił ten kod. Sprawdź go z panelem albo wystaw nowy.",
+      "comparison_code_pasted": "To jest kod porównawczy, a nie kod parowania. Wybierz w panelu „Sparuj Home Assistant” i użyj pokazanego kodu.",
+      "no_pairing_code": "Sterownik nie ma wystawionego kodu parowania albo ten wygasł. Wybierz w panelu „Sparuj Home Assistant”, aby dostać nowy.",
+      "update_controller": "Ten sterownik nie paruje jeszcze kodem. Zaktualizuj na nim aplikację boneIO Black.",
+      "invalid_code": "To nie jest kod parowania. Wygląda on tak: HA-xxxxx-xxxxx-xxxxxx.",
+      "invalid_key": "Sterownik odrzucił ten klucz."
     },
     "abort": {
       "already_configured": "Sterownik jest już skonfigurowany.",
@@ -102,7 +126,8 @@
       "key_left_already_configured": "Sterownik jest już skonfigurowany. Na sterowniku utworzono klucz API o nazwie {name}, który nie został użyty. Usuń go w panelu sterownika w sekcji Ustawienia → Home Assistant.",
       "reauth_successful": "Uwierzytelniono ponownie. Sterownik jest połączony przy użyciu nowego klucza API.",
       "reconfigure_successful": "Adres sterownika został zmieniony.",
-      "reconfigure_wrong_device": "Pod tym adresem odpowiedział inny sterownik. Nic nie zmieniono."
+      "reconfigure_wrong_device": "Pod tym adresem odpowiedział inny sterownik. Nic nie zmieniono.",
+      "pairing_failed": "Sterownik nie udowodnił, że zna kod parowania, więc klucz API, który mógł utworzyć, nie został użyty i nic nie dodano. Jeśli to Twój sterownik, usuń klucz o nazwie {name} w jego panelu w sekcji Ustawienia → Home Assistant i sprawdź, co odpowiada pod jego adresem."
     }
   },
   "exceptions": {

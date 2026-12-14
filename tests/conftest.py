@@ -223,6 +223,9 @@ HELLO = Hello(
 DER = b"\x30\x03der"
 # What a code form posts once the person ticked that the codes match.
 CODES_OK = {"codes_match": True}
+COMPARISON = "NX2C-GNYZ-NIHS-PP4F"
+PAIRING_CODE = "HA-04106-1050r-3gg28a"
+PASTED_KEY = "bk_pasted_secret"
 
 
 def offer(trust: str = "pinned") -> PairingOffer:
@@ -230,7 +233,7 @@ def offer(trust: str = "pinned") -> PairingOffer:
     return PairingOffer(
         trust,  # type: ignore[arg-type]
         DER if pinned else None,
-        "ABCD-1234" if pinned else None,
+        COMPARISON if pinned else None,
         ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
         "ctl.local",
         8443,
@@ -239,7 +242,8 @@ def offer(trust: str = "pinned") -> PairingOffer:
 
 class Mocks(SimpleNamespace):
     fetch: AsyncMock
-    create: AsyncMock
+    pair: AsyncMock
+    exchange: AsyncMock
     client: MagicMock
 
 
@@ -252,8 +256,9 @@ def mocks() -> Iterator[Mocks]:
     key = Key.from_dict(KEY)
     with (
         patch("custom_components.boneio.config_flow.fetch_pairing", AsyncMock(return_value=offer())) as fetch,
-        patch("custom_components.boneio.config_flow.create_key", AsyncMock(return_value=key)) as create,
+        patch("custom_components.boneio.config_flow.pair_with_code", AsyncMock(return_value=key)) as pair,
+        patch("custom_components.boneio.config_flow.exchange_key", AsyncMock(return_value=(HELLO, key))) as exchange,
         patch("custom_components.boneio.config_flow.Client", return_value=client),
         patch("custom_components.boneio.async_setup_entry", return_value=True),
     ):
-        yield Mocks(fetch=fetch, create=create, client=client)
+        yield Mocks(fetch=fetch, pair=pair, exchange=exchange, client=client)

@@ -8,7 +8,7 @@ from ipaddress import ip_address
 from typing import Any
 
 import pytest
-from aioboneio import CannotConnect, CertificateError
+from aioboneio import CannotConnect, CertificateError, NoPairingCode, PairingError, PairingNotSupported, WrongCode
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -17,9 +17,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import CODES_OK, DER, HELLO, KEY, Mocks, offer
+from .conftest import COMPARISON, DER, HELLO, KEY, PAIRING_CODE, Mocks, offer
 
-LOGIN = {"username": "admin", "password": "not-logged"}
+CODE = {"code": PAIRING_CODE}
 
 
 def info(
@@ -44,11 +44,8 @@ async def _discover(hass: HomeAssistant, discovery: ZeroconfServiceInfo) -> Any:
 
 
 async def _finish(hass: HomeAssistant, result: Any) -> Any:
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == "code"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
-    assert result["step_id"] == "credentials"
-    return await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["step_id"] == "discovery_confirm"
+    return await hass.config_entries.flow.async_configure(result["flow_id"], CODE)
 
 
 def _entry(trust: str, host: str = "ctl.local") -> MockConfigEntry:
@@ -151,8 +148,7 @@ async def test_wrong_device_aborts_naming_the_key(hass: HomeAssistant, mocks: Mo
 
 async def test_confirm_shows_pairing_errors_and_goes_on(hass: HomeAssistant, mocks: Mocks) -> None:
     mocks.fetch.side_effect = CannotConnect("down")
-    result = await _discover(hass, info())
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await _finish(hass, await _discover(hass, info()))
     assert result["step_id"] == "discovery_confirm"
     assert result["errors"] == {"base": "cannot_connect"}
     mocks.fetch.side_effect = None
@@ -161,18 +157,44 @@ async def test_confirm_shows_pairing_errors_and_goes_on(hass: HomeAssistant, moc
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
-async def test_stale_confirm_of_the_error_form_confirms_no_code(hass: HomeAssistant, mocks: Mocks) -> None:
-    """Another view submits the error form again and reaches the code; the first view's empty post confirms nothing."""
-    mocks.fetch.side_effect = CannotConnect("down")
-    result = await hass.config_entries.flow.async_configure((await _discover(hass, info()))["flow_id"], {})
-    assert result["errors"] == {"base": "cannot_connect"}
-    mocks.fetch.side_effect = None
-    assert (await hass.config_entries.flow.async_configure(result["flow_id"], {}))["step_id"] == "code"
+async def test_confirm_asks_for_the_code_only(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _discover(hass, info())
+    assert set(result["data_schema"].schema) == {"code"}
     with pytest.raises(InvalidData):
         await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    flow = hass.config_entries.flow._progress[result["flow_id"]]
-    assert (await flow.async_step_credentials(LOGIN))["reason"] == "untrusted"
-    assert mocks.create.await_count == 0
+    assert mocks.pair.await_count == 0
+
+
+async def test_confirm_refuses_a_code_of_the_wrong_syntax(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _discover(hass, info())
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "nonsense"})
+    assert result["errors"] == {"code": "invalid_code"}
+    assert mocks.fetch.await_count == 0
+
+
+async def test_confirm_refuses_the_comparison_code(hass: HomeAssistant, mocks: Mocks) -> None:
+    result = await _discover(hass, info())
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": COMPARISON})
+    assert result["errors"] == {"base": "comparison_code_pasted"}
+    assert mocks.pair.await_count == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [(WrongCode(), "wrong_code"), (NoPairingCode(), "no_pairing_code"), (PairingNotSupported(), "update_controller")],
+)
+async def test_confirm_shows_code_errors(hass: HomeAssistant, mocks: Mocks, error: Exception, code: str) -> None:
+    mocks.pair.side_effect = error
+    result = await _finish(hass, await _discover(hass, info()))
+    assert result["errors"] == {"base": code}
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_wrong_proof_aborts_the_discovery(hass: HomeAssistant, mocks: Mocks) -> None:
+    mocks.pair.side_effect = PairingError("x")
+    result = await _finish(hass, await _discover(hass, info()))
+    assert result["reason"] == "pairing_failed"
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 async def test_next_flow_points_at_the_other_discovered(hass: HomeAssistant, mocks: Mocks) -> None:
@@ -210,19 +232,20 @@ async def test_ignored_controller_stays_ignored(hass: HomeAssistant, mocks: Mock
 async def test_certificate_error_by_address_aborts(hass: HomeAssistant, mocks: Mocks) -> None:
     mocks.fetch.side_effect = CertificateError("bad")
     result = await _discover(hass, info())
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await _finish(hass, result)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "certificate_by_address"
-    assert mocks.create.await_count == 0
+    assert mocks.pair.await_count == 0
 
 
 async def test_manual_add_beats_a_waiting_discovery(hass: HomeAssistant, mocks: Mocks) -> None:
     same = await _discover(hass, info())
     other = await _discover(hass, info(serial="blk_new02", host="192.168.1.51", name="Garage"))
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"host": "ctl.local", "port": 8443})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "pair"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "ctl.local", "port": 8443, **CODE}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["next_flow"] == (config_entries.FlowType.CONFIG_FLOW, other["flow_id"])
     assert same["flow_id"] not in [f["flow_id"] for f in hass.config_entries.flow.async_progress()]
@@ -231,8 +254,9 @@ async def test_manual_add_beats_a_waiting_discovery(hass: HomeAssistant, mocks: 
 async def test_manual_add_with_only_its_own_discovery_has_no_next_flow(hass: HomeAssistant, mocks: Mocks) -> None:
     await _discover(hass, info())
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"host": "ctl.local", "port": 8443})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], CODES_OK)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "pair"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "ctl.local", "port": 8443, **CODE}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "next_flow" not in result

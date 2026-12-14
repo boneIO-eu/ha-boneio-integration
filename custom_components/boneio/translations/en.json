@@ -3,7 +3,27 @@
     "step": {
       "user": {
         "title": "Add a boneIO Black controller",
-        "description": "Enter the address of the controller. The native API must be turned on in its panel.",
+        "menu_options": {
+          "pair": "Pair with a code from the panel",
+          "key_address": "I have an integration key"
+        }
+      },
+      "pair": {
+        "title": "Pair with a code",
+        "description": "In the controller's panel open Settings → Home Assistant and choose \"Pair Home Assistant\". Enter the controller's address and the code the panel shows. The native API must be turned on in the panel.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "code": "Pairing code"
+        },
+        "data_description": {
+          "host": "The controller's address, or the name from its certificate if you installed your own.",
+          "code": "Shown in the controller's panel under Settings → Home Assistant → \"Pair Home Assistant\". It is valid for 10 minutes and works once."
+        }
+      },
+      "key_address": {
+        "title": "Add with an integration key",
+        "description": "Enter the address of the controller. You will need an integration key made in its panel.",
         "data": {
           "host": "Host",
           "port": "Port"
@@ -12,64 +32,64 @@
           "host": "The controller's address, or the name from its certificate if you installed your own."
         }
       },
-      "code": {
+      "key_code": {
         "title": "Compare the code",
         "description": "The controller shows this code in its panel under Settings → Home Assistant:\n\n**{code}**\n\nContinue only if the code in the panel is exactly the same.",
         "data": {
           "codes_match": "The panel shows exactly this code"
         }
       },
+      "key": {
+        "title": "Integration key",
+        "description": "Paste the integration key. It is renewed at once, and only the new one is kept.",
+        "data": {
+          "integration_key": "Integration key"
+        }
+      },
       "discovery_confirm": {
         "title": "Add {name}?",
-        "description": "A boneIO Black controller named {name} (serial {serial}) was found on the network. Add it to Home Assistant?"
-      },
-      "credentials": {
-        "title": "Sign in as an administrator",
-        "description": "Enter the user name and password of an administrator of the controller. They are used once to make a key and are not stored.",
+        "description": "A boneIO Black controller named {name} (serial {serial}) was found on the network. To add it, open its panel, go to Settings → Home Assistant and choose \"Pair Home Assistant\", then enter the code it shows.",
         "data": {
-          "username": "User name",
-          "password": "Password"
+          "code": "Pairing code"
+        },
+        "data_description": {
+          "code": "Shown in the controller's panel under Settings → Home Assistant → \"Pair Home Assistant\". It is valid for 10 minutes and works once."
         }
       },
       "reauth_confirm": {
         "title": "Re-authenticate {name}",
-        "description": "The controller's pairing details could not be fetched from its address. Submit to try again."
-      },
-      "reauth_code": {
-        "title": "The controller's authority changed",
-        "description": "{name} no longer vouches for itself with the certificate authority Home Assistant knows. Its code was:\n\n**{old_code}**\n\nThe controller now offers a new authority, whose code is:\n\n**{new_code}**\n\nThe controller makes a new authority when its host name changes or its system is installed afresh. Continue only if the controller's panel shows exactly the new code under Settings → Home Assistant; otherwise something else may answer at its address.",
-        "data": {
-          "codes_match": "The codes match"
+        "description": "The controller's pairing details could not be fetched from its address. Submit to try again.",
+        "menu_options": {
+          "reauth_pair": "Pair with a code from the panel",
+          "reauth_key": "I have an integration key"
         }
       },
-      "reauth_code_new_only": {
-        "title": "The controller's certificate changed",
-        "description": "{name} no longer serves the certificate its owner installed, and now vouches for itself with its own certificate authority. The controller shows this code in its panel under Settings → Home Assistant:\n\n**{new_code}**\n\nContinue only if the code in the panel is exactly the same.",
+      "reauth_pair": {
+        "title": "Pair {name} again",
+        "description": "Home Assistant's key was refused or the controller's certificate authority changed. In the controller's panel open Settings → Home Assistant and choose \"Pair Home Assistant\", then enter the code it shows. The code also vouches for a new authority.",
         "data": {
-          "codes_match": "The panel shows exactly this code"
-        }
-      },
-      "reauth_code_old_only": {
-        "title": "The controller's certificate changed",
-        "description": "{name} no longer vouches for itself with its own certificate authority (code **{old_code}**), and now serves a certificate checked against the system's authorities, as when its owner installs one. Continue only if you know such a certificate was installed on the controller.",
-        "data": {
-          "codes_match": "I know a certificate was installed on the controller"
-        }
-      },
-      "reauth_credentials": {
-        "title": "Sign in to {name} again",
-        "description": "Enter the user name and password of an administrator of the controller. They are used once to make a new key and are not stored.",
-        "data": {
-          "username": "User name",
-          "password": "Password"
+          "code": "Pairing code"
+        },
+        "data_description": {
+          "code": "Shown in the controller's panel under Settings → Home Assistant → \"Pair Home Assistant\". It is valid for 10 minutes and works once."
         }
       },
       "reconfigure": {
         "title": "Change the controller's address",
-        "description": "Enter the new address of the controller. It must be the same controller, reached with the key Home Assistant already has.",
+        "description": "Enter the new address of the controller. It must be the same controller. If it vouches for itself with another certificate authority than the one Home Assistant knows, you will be asked for a pairing code.",
         "data": {
           "host": "Host",
           "port": "Port"
+        }
+      },
+      "reconfigure_code": {
+        "title": "Pair at the new address",
+        "description": "The controller at this address vouches for itself with another certificate authority. In its panel open Settings → Home Assistant and choose \"Pair Home Assistant\", then enter the code it shows.",
+        "data": {
+          "code": "Pairing code"
+        },
+        "data_description": {
+          "code": "Shown in the controller's panel under Settings → Home Assistant → \"Pair Home Assistant\". It is valid for 10 minutes and works once."
         }
       }
     },
@@ -82,11 +102,15 @@
       "certificate": "The controller's certificate does not check. If you installed your own certificate, enter the name from it as the host.",
       "reauth_certificate": "The controller's certificate does not check, and nothing was sent to it. If the controller has just started after a power cut, try again in a few minutes; if the owner installed a certificate, it must be valid for the controller's address.",
       "invalid_host": "This is not a valid address.",
-      "invalid_auth": "The user name or password was refused.",
-      "not_admin": "This account is not an administrator.",
       "codes_not_confirmed": "Nothing was sent to the controller. Tick the box only once you have checked what this step asks.",
       "authority_differs": "This is another controller, or its certificate changed. Use re-authentication instead.",
-      "invalid_auth_reconfigure": "The controller refused the key Home Assistant has. Use re-authentication instead."
+      "invalid_auth_reconfigure": "The controller refused the key Home Assistant has. Use re-authentication instead.",
+      "wrong_code": "The controller refused this code. Check it against the panel, or issue a new one.",
+      "comparison_code_pasted": "This is the comparison code, not the pairing code. Choose \"Pair Home Assistant\" in the panel and use the code it shows.",
+      "no_pairing_code": "The controller has no pairing code issued, or it expired. Choose \"Pair Home Assistant\" in the panel for a new one.",
+      "update_controller": "This controller does not pair with a code yet. Update the boneIO Black application on it.",
+      "invalid_code": "This is not a pairing code. It looks like HA-xxxxx-xxxxx-xxxxxx.",
+      "invalid_key": "The controller refused this key."
     },
     "abort": {
       "already_configured": "This controller is already added.",
@@ -102,7 +126,8 @@
       "key_left_already_configured": "This controller is already added. A key named {name} was made on the controller and was not used. Remove it in the controller's panel under Settings → Home Assistant.",
       "reauth_successful": "Re-authenticated. The controller is connected with a new key.",
       "reconfigure_successful": "The controller's address was changed.",
-      "reconfigure_wrong_device": "A different controller answered at this address. Nothing was changed."
+      "reconfigure_wrong_device": "A different controller answered at this address. Nothing was changed.",
+      "pairing_failed": "The controller did not prove that it knows the pairing code, so the key it may have made was not used and nothing was added. If the controller is yours, remove the key named {name} in its panel under Settings → Home Assistant, and check what answers at its address."
     }
   },
   "exceptions": {

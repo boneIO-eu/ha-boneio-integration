@@ -2,6 +2,13 @@
 
 0.4.0 is the first published release; the earlier versions were used only in development.
 
+## 0.5.0
+
+- A controller is added with a one-time pairing code from its panel (Settings → Home Assistant → "Pair Home Assistant"), instead of the administrator's password and a comparison of codes by eye. The code proves the controller to Home Assistant and Home Assistant to the controller, so a controller with a swapped certificate authority cannot make a key. It needs a controller application with pairing codes (1.7 builds); an older one is told to update.
+- Re-authentication takes the same code, which also vouches for a new certificate authority. Changing the address asks for a code only when the controller at the new address has another authority.
+- "I have an integration key" remains a choice when adding and when re-authenticating, with the comparison code checked first.
+- Requires `aioboneio` 0.2.0.
+
 ## 0.4.0
 
 - The logbook says what switched an entity: the wall button, the schedule, the timer, the web panel, an MQTT command, an interlock or an MCP tool. It needs a controller application that sends causes (1.7 builds with this feature); with an older one nothing changes.
