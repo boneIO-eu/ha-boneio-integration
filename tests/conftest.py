@@ -225,7 +225,6 @@ DER = b"\x30\x03der"
 CODES_OK = {"codes_match": True}
 COMPARISON = "NX2C-GNYZ-NIHS-PP4F"
 PAIRING_CODE = "HA-04106-1050r-3gg28a"
-PASTED_KEY = "bk_pasted_secret"
 
 
 def offer(trust: str = "pinned") -> PairingOffer:
@@ -243,7 +242,6 @@ def offer(trust: str = "pinned") -> PairingOffer:
 class Mocks(SimpleNamespace):
     fetch: AsyncMock
     pair: AsyncMock
-    exchange: AsyncMock
     client: MagicMock
 
 
@@ -257,8 +255,7 @@ def mocks() -> Iterator[Mocks]:
     with (
         patch("custom_components.boneio.config_flow.fetch_pairing", AsyncMock(return_value=offer())) as fetch,
         patch("custom_components.boneio.config_flow.pair_with_code", AsyncMock(return_value=key)) as pair,
-        patch("custom_components.boneio.config_flow.exchange_key", AsyncMock(return_value=(HELLO, key))) as exchange,
         patch("custom_components.boneio.config_flow.Client", return_value=client),
         patch("custom_components.boneio.async_setup_entry", return_value=True),
     ):
-        yield Mocks(fetch=fetch, pair=pair, exchange=exchange, client=client)
+        yield Mocks(fetch=fetch, pair=pair, client=client)

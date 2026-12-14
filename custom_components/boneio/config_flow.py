@@ -25,7 +25,6 @@ from aioboneio import (
     RateLimited,
     UnsupportedVersion,
     WrongCode,
-    exchange_key,
     fetch_pairing,
     normalize_code,
     pair_with_code,
@@ -44,7 +43,6 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.util.ssl import get_default_context
 
@@ -56,12 +54,7 @@ from .hub import same_authority
 KEY_NAME_LIMIT = 64
 
 CONF_CODE = "code"
-CONF_INTEGRATION_KEY = "integration_key"
 
-# A code form confirms only with this box ticked: a post without it, such as one meant for another form, is refused
-# by the schema.
-CODES_MATCH = "codes_match"
-_CODES_MATCH_SCHEMA = probatio.Schema({probatio.Required(CODES_MATCH): bool})
 
 _CODE_SCHEMA = probatio.Schema({probatio.Required(CONF_CODE): str})
 
@@ -107,8 +100,7 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
 
     The person pastes the pairing code the controller's panel shows. The code authenticates both sides, so a
     controller whose certificate authority was swapped on the way cannot make a key: nothing but the controller's own
-    answer to the code is kept. The alternative is a pasted integration key, which needs the person to compare the
-    controller's comparison code with the panel's first, for a ``pinned`` offer.
+    answer to the code is kept.
 
     Re-authentication pairs again at the entry's address, with a code that also vouches for a new authority.
     """
@@ -124,16 +116,10 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         self._offer: PairingOffer | None = None
         # Set by a discovery: the address announced and the serial the controller must answer with.
         self._discovered: tuple[str, int, str] | None = None
-        # The offer whose comparison code the person confirmed.
-        self._confirmed: PairingOffer | None = None
         # Set by a reconfigure that met another authority: the new address and the offer found there.
         self._moved: tuple[str, int, PairingOffer] | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask how to add the controller: with a pairing code, or with an integration key."""
-        return self.async_show_menu(step_id="user", menu_options=["pair", "key_address"])
-
-    async def async_step_pair(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the controller's address and the pairing code its panel shows."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -154,46 +140,13 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         suggested = {k: v for k, v in (user_input or {}).items() if k != CONF_CODE}
         return self.async_show_form(
-            step_id="pair", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
-        )
-
-    async def async_step_key_address(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the address of a controller to add with an integration key."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            host, port = user_input[CONF_HOST].strip(), user_input[CONF_PORT]
-            self._async_abort_entries_match({CONF_HOST: host, CONF_PORT: port})
-            self._forget_other_address(host, port)
-            offer = await self._async_hold_offer(host, port)
-            if offer == "untrusted":
-                return self.async_abort(reason="untrusted")
-            if isinstance(offer, str):
-                errors["base"] = offer
-            else:
-                return await self._async_to_key(offer)
-        schema = probatio.Schema(
-            {probatio.Required(CONF_HOST): str, probatio.Required(CONF_PORT, default=DEFAULT_PORT): int}
-        )
-        return self.async_show_form(
-            step_id="key_address", data_schema=self.add_suggested_values_to_schema(schema, user_input), errors=errors
+            step_id="user", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
         )
 
     def _forget_other_address(self, host: str, port: int) -> None:
         """Drop a held offer made for another address than the one now typed."""
         if self._offer is not None and (self._offer.host, self._offer.port) != (host, port):
             self._offer = None
-
-    async def _async_to_key(self, offer: PairingOffer) -> ConfigFlowResult:
-        """The comparison code first when the offer's authority is new to this flow, then the key."""
-        if offer.trust == "pinned" and not self._trusted(offer):
-            return await self.async_step_key_code()
-        return await self.async_step_key()
-
-    def _trusted(self, offer: PairingOffer) -> bool:
-        """Whether a key may be sent to the controller of ``offer``: no authority to vouch for, or one vouched for."""
-        if offer.trust == "hostname" or offer is self._confirmed:
-            return True
-        return self.source == SOURCE_REAUTH and same_authority(offer, self._get_reauth_entry().data)
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
         """Offer a controller announced on the network, or follow a known one to its new address."""
@@ -313,49 +266,6 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         except ValueError:
             return "invalid_host"
 
-    async def async_step_key_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Let the person confirm the comparison code is the one the controller's panel shows."""
-        offer = self._offer
-        if offer is None or offer.trust != "pinned":
-            return self.async_abort(reason="untrusted")
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if user_input.get(CODES_MATCH) is True:
-                self._confirmed = offer
-                return await self.async_step_key()
-            errors["base"] = "codes_not_confirmed"
-        return self.async_show_form(
-            step_id="key_code",
-            data_schema=_CODES_MATCH_SCHEMA,
-            description_placeholders={"code": offer.code or ""},
-            errors=errors,
-        )
-
-    async def async_step_key(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for an integration key made in the controller's panel; it is renewed at once."""
-        offer = self._offer
-        if offer is None or not self._trusted(offer):
-            return self.async_abort(reason="untrusted")
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            session = async_get_clientsession(self.hass)
-            try:
-                _, key = await exchange_key(session, offer, user_input[CONF_INTEGRATION_KEY].strip())
-            except InvalidAuth:
-                errors["base"] = "invalid_key"
-            except CertificateError:
-                return self.async_abort(reason="untrusted")
-            except UnsupportedVersion:
-                return self.async_abort(reason="unsupported_version")
-            except BoneIOError as err:
-                errors["base"] = _retry_error(err) or "cannot_connect"
-            else:
-                return await self._async_finish(session, offer, key, key.id)
-        schema = probatio.Schema(
-            {probatio.Required(CONF_INTEGRATION_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}
-        )
-        return self.async_show_form(step_id="key", data_schema=schema, errors=errors)
-
     async def _async_hello(self, session: ClientSession, offer: PairingOffer, key: Key) -> Hello:
         """Connect once with ``key`` and return the controller's hello.
 
@@ -417,40 +327,27 @@ class BoneIOConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Fetch the offer at the entry's address, unless one is held, then ask how to pair again.
+        """Ask for a pairing code, then fetch the offer at the entry's address and pair.
 
-        An offer that cannot be trusted ends the flow; any other failure is shown on a form that tries again.
+        The code also vouches for a new authority the offer carries. An offer that cannot be trusted ends the flow;
+        any other failure is shown on the form again.
         """
         data = self._get_reauth_entry().data
-        offer = await self._async_hold_offer(data[CONF_HOST], data[CONF_PORT])
-        if offer == "untrusted":
-            return self.async_abort(reason="untrusted")
-        if isinstance(offer, str):
-            error = "reauth_certificate" if offer == "certificate" else offer
-            return self.async_show_form(step_id="reauth_confirm", errors={"base": error})
-        return self.async_show_menu(step_id="reauth_confirm", menu_options=["reauth_pair", "reauth_key"])
-
-    async def async_step_reauth_pair(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for a pairing code; it also vouches for a new authority the offer carries."""
-        offer = self._offer
-        if offer is None:
-            return self.async_abort(reason="untrusted")
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = _syntax_error(user_input[CONF_CODE])
             if not errors:
-                result = await self._async_use_code(offer, user_input[CONF_CODE])
-                if not isinstance(result, str):
-                    return result
-                errors["base"] = result
-        return self.async_show_form(step_id="reauth_pair", data_schema=_CODE_SCHEMA, errors=errors)
-
-    async def async_step_reauth_key(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Pair again with an integration key; a new authority needs the comparison code confirmed first."""
-        offer = self._offer
-        if offer is None:
-            return self.async_abort(reason="untrusted")
-        return await self._async_to_key(offer)
+                offer = await self._async_hold_offer(data[CONF_HOST], data[CONF_PORT])
+                if offer == "untrusted":
+                    return self.async_abort(reason="untrusted")
+                if isinstance(offer, str):
+                    errors["base"] = "reauth_certificate" if offer == "certificate" else offer
+                else:
+                    result = await self._async_use_code(offer, user_input[CONF_CODE])
+                    if not isinstance(result, str):
+                        return result
+                    errors["base"] = result
+        return self.async_show_form(step_id="reauth_confirm", data_schema=_CODE_SCHEMA, errors=errors)
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Change the address the entry reaches its controller at.

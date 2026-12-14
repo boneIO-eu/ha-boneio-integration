@@ -34,12 +34,10 @@ Documentation: https://boneio.eu/en/docs/black/current/install/home-assistant-in
 Go to Settings → Devices & services → Add integration → boneIO Black, or accept the controller when Home Assistant discovers it on the network. Without discovery, enter its address and port.
 
 1. In the controller's panel open Settings → Home Assistant and choose "Pair Home Assistant". The panel shows a pairing code (`HA-xxxxx-xxxxx-xxxxxx`), valid for 10 minutes and for one use.
-2. In Home Assistant choose "Pair with a code from the panel", enter the controller's address and port and paste the code. A discovered controller asks only for the code.
+2. In Home Assistant enter the controller's address and port and paste the code. A discovered controller asks only for the code.
 3. The controller is added. The code proves both sides to each other, so no password is typed into Home Assistant and nothing has to be compared by eye.
 
 The comparison code that the panel also shows is not the pairing code; pasting it gives an error.
-
-If you already have an integration key made in the panel, choose "I have an integration key" instead. Home Assistant then shows a comparison code, which must be exactly the one in the panel, and renews the key at once. The same two ways are offered when you re-authenticate.
 
 If you installed your own certificate on the controller, enter the name from the certificate as the address, and the controller is added under that name.
 
@@ -67,7 +65,7 @@ The API key lasts a year and is renewed by the integration on its own.
 
 ## When the key is revoked or the certificate changes
 
-Home Assistant asks to authenticate the controller again. Get a new pairing code in the controller's panel (Settings → Home Assistant → "Pair Home Assistant") and enter it. The code also vouches for a new certificate authority, so nothing else is compared, and the new authority is saved. Instead you can use an integration key; for a new authority its comparison code must match the panel first.
+Home Assistant asks to authenticate the controller again. Get a new pairing code in the controller's panel (Settings → Home Assistant → "Pair Home Assistant") and enter it. The code also vouches for a new certificate authority, so nothing else is compared, and the new authority is saved.
 
 A certificate error while running sets the entry up again, and Home Assistant retries by itself until the controller answers.
 

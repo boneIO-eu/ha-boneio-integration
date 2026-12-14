@@ -242,9 +242,8 @@ async def test_manual_add_beats_a_waiting_discovery(hass: HomeAssistant, mocks: 
     same = await _discover(hass, info())
     other = await _discover(hass, info(serial="blk_new02", host="192.168.1.51", name="Garage"))
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "pair"})
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "ctl.local", "port": 8443, **CODE}
+        flow["flow_id"], {"host": "ctl.local", "port": 8443, **CODE}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["next_flow"] == (config_entries.FlowType.CONFIG_FLOW, other["flow_id"])
@@ -254,9 +253,8 @@ async def test_manual_add_beats_a_waiting_discovery(hass: HomeAssistant, mocks: 
 async def test_manual_add_with_only_its_own_discovery_has_no_next_flow(hass: HomeAssistant, mocks: Mocks) -> None:
     await _discover(hass, info())
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "pair"})
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "ctl.local", "port": 8443, **CODE}
+        flow["flow_id"], {"host": "ctl.local", "port": 8443, **CODE}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "next_flow" not in result

@@ -3,13 +3,6 @@
     "step": {
       "user": {
         "title": "Dodaj sterownik boneIO Black",
-        "menu_options": {
-          "pair": "Sparuj kodem z panelu",
-          "key_address": "Mam klucz integracji"
-        }
-      },
-      "pair": {
-        "title": "Sparuj kodem",
         "description": "W panelu sterownika otwórz Ustawienia → Home Assistant i wybierz „Sparuj Home Assistant”. Wprowadź adres sterownika i kod, który pokaże panel. Natywne API musi być włączone w panelu.",
         "data": {
           "host": "Adres",
@@ -19,31 +12,6 @@
         "data_description": {
           "host": "Adres sterownika albo nazwa z jego certyfikatu, jeśli zainstalowano własny.",
           "code": "Pokazuje go panel sterownika w sekcji Ustawienia → Home Assistant → „Sparuj Home Assistant”. Jest ważny 10 minut i działa jednorazowo."
-        }
-      },
-      "key_address": {
-        "title": "Dodaj kluczem integracji",
-        "description": "Wprowadź adres sterownika. Potrzebny będzie klucz integracji utworzony w jego panelu.",
-        "data": {
-          "host": "Adres",
-          "port": "Port"
-        },
-        "data_description": {
-          "host": "Adres sterownika albo nazwa z jego certyfikatu, jeśli zainstalowano własny."
-        }
-      },
-      "key_code": {
-        "title": "Porównaj kod",
-        "description": "Panel sterownika pokazuje ten kod w sekcji Ustawienia → Home Assistant:\n\n**{code}**\n\nKontynuuj tylko wtedy, gdy kod w panelu jest dokładnie taki sam.",
-        "data": {
-          "codes_match": "Panel pokazuje dokładnie ten kod"
-        }
-      },
-      "key": {
-        "title": "Klucz integracji",
-        "description": "Wklej klucz integracji. Zostanie od razu odnowiony i zapisany będzie tylko nowy.",
-        "data": {
-          "integration_key": "Klucz integracji"
         }
       },
       "discovery_confirm": {
@@ -57,14 +25,6 @@
         }
       },
       "reauth_confirm": {
-        "title": "Uwierzytelnij ponownie {name}",
-        "description": "Nie udało się pobrać danych parowania sterownika spod jego adresu. Zatwierdź, aby spróbować ponownie.",
-        "menu_options": {
-          "reauth_pair": "Sparuj kodem z panelu",
-          "reauth_key": "Mam klucz integracji"
-        }
-      },
-      "reauth_pair": {
         "title": "Sparuj ponownie {name}",
         "description": "Klucz Home Assistant został odrzucony albo zmienił się urząd certyfikacji sterownika. W panelu sterownika otwórz Ustawienia → Home Assistant, wybierz „Sparuj Home Assistant” i wprowadź pokazany kod. Kod potwierdza też nowy urząd certyfikacji.",
         "data": {
@@ -102,15 +62,13 @@
       "certificate": "Certyfikat sterownika nie przechodzi weryfikacji. Jeśli zainstalowano własny certyfikat, wprowadź jako adres nazwę z tego certyfikatu.",
       "reauth_certificate": "Certyfikat sterownika nie przechodzi weryfikacji i nic do niego nie wysłano. Jeśli sterownik dopiero się uruchomił po zaniku zasilania, spróbuj ponownie za kilka minut; jeśli właściciel zainstalował certyfikat, musi być on ważny dla adresu sterownika.",
       "invalid_host": "To nie jest prawidłowy adres.",
-      "codes_not_confirmed": "Nic nie wysłano do sterownika. Zaznacz pole dopiero po sprawdzeniu tego, o co prosi ten krok.",
       "authority_differs": "To inny sterownik albo jego certyfikat się zmienił. Użyj ponownego uwierzytelnienia.",
       "invalid_auth_reconfigure": "Sterownik odrzucił klucz API, który ma Home Assistant. Użyj ponownego uwierzytelnienia.",
       "wrong_code": "Sterownik odrzucił ten kod. Sprawdź go z panelem albo wystaw nowy.",
       "comparison_code_pasted": "To jest kod porównawczy, a nie kod parowania. Wybierz w panelu „Sparuj Home Assistant” i użyj pokazanego kodu.",
       "no_pairing_code": "Sterownik nie ma wystawionego kodu parowania albo ten wygasł. Wybierz w panelu „Sparuj Home Assistant”, aby dostać nowy.",
       "update_controller": "Ten sterownik nie paruje jeszcze kodem. Zaktualizuj na nim aplikację boneIO Black.",
-      "invalid_code": "To nie jest kod parowania. Wygląda on tak: HA-xxxxx-xxxxx-xxxxxx.",
-      "invalid_key": "Sterownik odrzucił ten klucz."
+      "invalid_code": "To nie jest kod parowania. Wygląda on tak: HA-xxxxx-xxxxx-xxxxxx."
     },
     "abort": {
       "already_configured": "Sterownik jest już skonfigurowany.",

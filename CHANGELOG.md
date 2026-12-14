@@ -6,7 +6,6 @@
 
 - A controller is added with a one-time pairing code from its panel (Settings → Home Assistant → "Pair Home Assistant"), instead of the administrator's password and a comparison of codes by eye. The code proves the controller to Home Assistant and Home Assistant to the controller, so a controller with a swapped certificate authority cannot make a key. It needs a controller application with pairing codes (1.7 builds); an older one is told to update.
 - Re-authentication takes the same code, which also vouches for a new certificate authority. Changing the address asks for a code only when the controller at the new address has another authority.
-- "I have an integration key" remains a choice when adding and when re-authenticating, with the comparison code checked first.
 - Requires `aioboneio` 0.2.0.
 
 ## 0.4.0

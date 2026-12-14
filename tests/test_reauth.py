@@ -33,19 +33,18 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.boneio.const import DOMAIN
 
-from .conftest import CODES_OK, COMPARISON, DER, HELLO, KEY, PAIRING_CODE, PASTED_KEY, SetupIntegration, offer
+from .conftest import COMPARISON, DER, HELLO, KEY, PAIRING_CODE, SetupIntegration, offer
 
 NEW_KEY = {**KEY, "id": "key2", "secret": "secret2"}
 OLD_DER = b"\x30\x03old"
 CODE = {"code": PAIRING_CODE}
-KEYS = {"integration_key": PASTED_KEY}
 
 
 class Flow:
     """The pairing functions of the config flow, patched."""
 
-    def __init__(self, fetch: AsyncMock, pair: AsyncMock, exchange: AsyncMock, client: MagicMock) -> None:
-        self.fetch, self.pair, self.exchange, self.client = fetch, pair, exchange, client
+    def __init__(self, fetch: AsyncMock, pair: AsyncMock, client: MagicMock) -> None:
+        self.fetch, self.pair, self.client = fetch, pair, client
 
 
 @pytest.fixture
@@ -59,13 +58,9 @@ def flow() -> Iterator[Flow]:
         patch(
             "custom_components.boneio.config_flow.pair_with_code", AsyncMock(return_value=Key.from_dict(NEW_KEY))
         ) as pair,
-        patch(
-            "custom_components.boneio.config_flow.exchange_key",
-            AsyncMock(return_value=(HELLO, Key.from_dict(NEW_KEY))),
-        ) as exchange,
         patch("custom_components.boneio.config_flow.Client", return_value=client),
     ):
-        yield Flow(fetch, pair, exchange, client)
+        yield Flow(fetch, pair, client)
 
 
 @pytest.fixture
@@ -100,14 +95,12 @@ async def _submit(hass: HomeAssistant, result: Any, user_input: dict[str, Any] |
     return await hass.config_entries.flow.async_configure(result["flow_id"], user_input or {})
 
 
-async def _menu(hass: HomeAssistant, entry: MockConfigEntry, option: str) -> Any:
-    """Start the re-authentication and choose ``option`` from its menu."""
+async def _form(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
+    """Start the re-authentication: the form of the pairing code."""
     result = await entry.start_reauth_flow(hass)
-    assert result["type"] is FlowResultType.MENU
+    assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
-    assert result["menu_options"] == ["reauth_pair", "reauth_key"]
-    result = await _submit(hass, result, {"next_step_id": option})
-    assert result["step_id"] == option
+    assert set(result["data_schema"].schema) == {"code"}
     return result
 
 
@@ -122,7 +115,7 @@ async def test_revoked_key_starts_reauth(hass: HomeAssistant, setup_integration:
 
 async def test_pair_with_the_same_authority(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
     entry = pinned_entry(hass)
-    result = await _menu(hass, entry, "reauth_pair")
+    result = await _form(hass, entry)
     assert set(result["data_schema"].schema) == {"code"}
     result = await _submit(hass, result, CODE)
     await hass.async_block_till_done()
@@ -140,7 +133,7 @@ async def test_pair_with_the_same_authority(hass: HomeAssistant, flow: Flow, set
 async def test_pair_stores_the_new_authority(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
     """The code vouches for the new authority: no comparison step, the offer's authority is saved."""
     entry = pinned_entry(hass, OLD_DER)
-    result = await _menu(hass, entry, "reauth_pair")
+    result = await _form(hass, entry)
     assert flow.pair.await_count == 0
     result = await _submit(hass, result, CODE)
     await hass.async_block_till_done()
@@ -182,7 +175,7 @@ async def test_pair_follows_a_change_of_trust(
         },
     )
     entry.add_to_hass(hass)
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), CODE)
+    result = await _submit(hass, await _form(hass, entry), CODE)
     await hass.async_block_till_done()
     assert result["reason"] == "reauth_successful"
     assert (entry.data["trust"], entry.data["ca"]) == (answer, ca)
@@ -190,8 +183,8 @@ async def test_pair_follows_a_change_of_trust(
 
 async def test_comparison_code_pasted_is_refused(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
     entry = pinned_entry(hass)
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), {"code": COMPARISON})
-    assert result["step_id"] == "reauth_pair"
+    result = await _submit(hass, await _form(hass, entry), {"code": COMPARISON})
+    assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == {"base": "comparison_code_pasted"}
     assert flow.pair.await_count == 0
     assert (await _submit(hass, result, CODE))["reason"] == "reauth_successful"
@@ -199,7 +192,7 @@ async def test_comparison_code_pasted_is_refused(hass: HomeAssistant, flow: Flow
 
 async def test_invalid_code_sends_nothing(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
     entry = pinned_entry(hass)
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), {"code": "nope"})
+    result = await _submit(hass, await _form(hass, entry), {"code": "nope"})
     assert result["errors"] == {"code": "invalid_code"}
     assert flow.pair.await_count == 0
 
@@ -219,8 +212,8 @@ async def test_code_errors_then_success(
 ) -> None:
     entry = pinned_entry(hass)
     flow.pair.side_effect = error
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), CODE)
-    assert result["step_id"] == "reauth_pair"
+    result = await _submit(hass, await _form(hass, entry), CODE)
+    assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == {"base": code}
     flow.pair.side_effect = None
     flow.pair.return_value = Key.from_dict(NEW_KEY)
@@ -231,75 +224,11 @@ async def test_wrong_proof_aborts_and_changes_nothing(hass: HomeAssistant, flow:
     entry = pinned_entry(hass, OLD_DER)
     before = dict(entry.data)
     flow.pair.side_effect = PairingError("bad proof")
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), CODE)
+    result = await _submit(hass, await _form(hass, entry), CODE)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "pairing_failed"
     assert dict(entry.data) == before
     assert flow.client.start.await_count == 0
-
-
-async def test_pair_step_needs_an_offer(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
-    entry = pinned_entry(hass)
-    flow.fetch.side_effect = CannotConnect()
-    result = await entry.start_reauth_flow(hass)
-    assert result["step_id"] == "reauth_confirm"
-    handler = hass.config_entries.flow._progress[result["flow_id"]]
-    assert (await handler.async_step_reauth_pair(CODE))["reason"] == "untrusted"
-    assert (await handler.async_step_reauth_key(KEYS))["reason"] == "untrusted"
-    assert flow.pair.await_count == 0
-
-
-# The integration key
-
-
-async def test_key_with_the_same_authority_goes_straight_to_the_key(
-    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
-) -> None:
-    entry = pinned_entry(hass)
-    result = await entry.start_reauth_flow(hass)
-    result = await _submit(hass, result, {"next_step_id": "reauth_key"})
-    assert result["step_id"] == "key"
-    result = await _submit(hass, result, KEYS)
-    await hass.async_block_till_done()
-    assert result["reason"] == "reauth_successful"
-    assert entry.data["key"] == NEW_KEY
-    assert flow.exchange.call_args.args[2] == PASTED_KEY
-    assert flow.pair.await_count == 0
-
-
-async def test_key_with_a_new_authority_compares_the_code_first(
-    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock
-) -> None:
-    entry = pinned_entry(hass, OLD_DER)
-    result = await entry.start_reauth_flow(hass)
-    result = await _submit(hass, result, {"next_step_id": "reauth_key"})
-    assert result["step_id"] == "key_code"
-    assert result["description_placeholders"]["code"] == COMPARISON
-    assert flow.exchange.await_count == 0
-    handler = hass.config_entries.flow._progress[result["flow_id"]]
-    assert (await handler.async_step_key(KEYS))["reason"] == "untrusted"
-    result = await _submit(hass, result, {"codes_match": False})
-    assert result["errors"] == {"base": "codes_not_confirmed"}
-    result = await _submit(hass, result, CODES_OK)
-    assert result["step_id"] == "key"
-    result = await _submit(hass, result, KEYS)
-    await hass.async_block_till_done()
-    assert result["reason"] == "reauth_successful"
-    assert entry.data["ca"] == b64encode(DER).decode()
-    assert entry.data["key"] == NEW_KEY
-    assert flow.exchange.await_count == 1
-
-
-async def test_key_error_shows_the_form_again(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
-    entry = pinned_entry(hass)
-    flow.exchange.side_effect = InvalidAuth()
-    result = await _submit(hass, await entry.start_reauth_flow(hass), {"next_step_id": "reauth_key"})
-    result = await _submit(hass, result, KEYS)
-    assert result["step_id"] == "key"
-    assert result["errors"] == {"base": "invalid_key"}
-
-
-# What the new key leads to
 
 
 async def test_reauth_on_another_controller_changes_nothing(
@@ -308,7 +237,7 @@ async def test_reauth_on_another_controller_changes_nothing(
     flow.client.hello = HELLO
     entry = pinned_entry(hass, OLD_DER)
     before = dict(entry.data)
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), CODE)
+    result = await _submit(hass, await _form(hass, entry), CODE)
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_device"
@@ -323,35 +252,42 @@ async def test_connection_error_after_the_new_key_names_it(
     flow.client.start.side_effect = CannotConnect()
     entry = pinned_entry(hass)
     before = dict(entry.data)
-    result = await _submit(hass, await _menu(hass, entry, "reauth_pair"), CODE)
+    result = await _submit(hass, await _form(hass, entry), CODE)
     assert result["reason"] == "key_left_cannot_connect"
     assert result["description_placeholders"]["name"] == flow.pair.call_args.kwargs["name"]
     assert dict(entry.data) == before
 
 
-async def test_no_code_after_certificate_or_pairing_error(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (CertificateError(), "reauth_certificate"),
+        (CannotConnect(), "cannot_connect"),
+        (NotEnabled(), "not_enabled"),
+        (ValueError("host"), "invalid_host"),
+    ],
+)
+async def test_offer_errors_send_no_code_and_can_be_retried(
+    hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock, error: Exception, code: str
+) -> None:
     entry = pinned_entry(hass)
-    flow.fetch.side_effect = CertificateError()
-    result = await entry.start_reauth_flow(hass)
-    assert result["type"] is FlowResultType.FORM
+    flow.fetch.side_effect = error
+    result = await _submit(hass, await _form(hass, entry), CODE)
     assert result["step_id"] == "reauth_confirm"
-    assert result["errors"] == {"base": "reauth_certificate"}
+    assert result["errors"] == {"base": code}
+    assert flow.pair.await_count == 0
+    flow.fetch.side_effect = None
+    assert (await _submit(hass, result, CODE))["reason"] == "reauth_successful"
+
+
+async def test_untrusted_offer_aborts_without_a_code(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
+    entry = pinned_entry(hass)
     flow.fetch.side_effect = PairingError("bad")
-    result = await _submit(hass, result)
+    result = await _submit(hass, await _form(hass, entry), CODE)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "untrusted"
     assert flow.pair.call_count == 0
     assert flow.client.start.await_count == 0
-
-
-async def test_failed_offer_can_be_retried(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
-    entry = pinned_entry(hass)
-    flow.fetch.side_effect = CannotConnect()
-    result = await entry.start_reauth_flow(hass)
-    assert result["errors"] == {"base": "cannot_connect"}
-    flow.fetch.side_effect = None
-    result = await _submit(hass, result)
-    assert result["type"] is FlowResultType.MENU
 
 
 async def test_concurrent_offers_use_the_first_one(hass: HomeAssistant, flow: Flow, setup_ok: AsyncMock) -> None:
@@ -359,8 +295,7 @@ async def test_concurrent_offers_use_the_first_one(hass: HomeAssistant, flow: Fl
     entry = pinned_entry(hass, OLD_DER)
     genuine = offer()
     other = replace(offer(), ca=b"\x30\x03evil")
-    flow.fetch.side_effect = CannotConnect()
-    result = await entry.start_reauth_flow(hass)
+    result = await _form(hass, entry)
     answers: list[asyncio.Future[PairingOffer]] = [hass.loop.create_future(), hass.loop.create_future()]
     pending = iter(answers)
 
@@ -368,19 +303,19 @@ async def test_concurrent_offers_use_the_first_one(hass: HomeAssistant, flow: Fl
         return await next(pending)
 
     flow.fetch.side_effect = fetch
-    first = hass.async_create_task(_submit(hass, result))
-    second = hass.async_create_task(_submit(hass, result))
+    flow.pair.side_effect = WrongCode()
+    first = hass.async_create_task(_submit(hass, result, CODE))
+    second = hass.async_create_task(_submit(hass, result, CODE))
     await asyncio.sleep(0)
     answers[0].set_result(genuine)
-    tab1 = await first
+    await first
     answers[1].set_result(other)
-    tab2 = await second
-    assert tab1["type"] is tab2["type"] is FlowResultType.MENU
-
-    result = await _submit(hass, await _submit(hass, tab2, {"next_step_id": "reauth_pair"}), CODE)
+    await second
+    assert all(call.args[1] is genuine for call in flow.pair.await_args_list)
+    flow.pair.side_effect = None
+    result = await _submit(hass, result, CODE)
     await hass.async_block_till_done()
     assert result["reason"] == "reauth_successful"
-    assert flow.pair.call_args.args[1] is genuine
     assert entry.data["ca"] == b64encode(DER).decode()
 
 
