@@ -30,6 +30,7 @@ from aioboneio import (
     Hello,
     Key,
     Message,
+    NotConnected,
     PairingOffer,
     SnapshotLoaded,
     StateChanged,
@@ -81,6 +82,8 @@ class FakeClient:
         # ("rename", device, name) and raises ``name_error``.
         self.permissions = {"control": True, "system": True, "areas": True, "area_names": True, "names": False}
         self.name_error: BoneIOError | None = None
+        # Every area list a controller that takes one was sent.
+        self.area_lists: list[list[str]] = []
         # While set, an area request stays open until the test sets this event.
         self.hold: asyncio.Event | None = None
         self.start_error: BoneIOError | None = None
@@ -152,6 +155,14 @@ class FakeClient:
         if self.name_error is not None:
             raise self.name_error
 
+    async def send_areas(self, names: list[str]) -> bool:
+        if not self.connected:
+            raise NotConnected()
+        if "client_areas" not in self.hello.accepts:
+            return False
+        self.area_lists.append(list(names))
+        return True
+
     async def rename_area(self, area_name: str, new_name: str) -> None:
         self.calls.append(("rename_area", area_name, new_name))
         if self.hold is not None:
@@ -202,6 +213,7 @@ def setup_integration(hass: HomeAssistant) -> Iterator[SetupIntegration]:
             device_type="32x10A",
             app_version="1.7.0",
             ready=True,
+            accepts=("client_areas",),
         )
         fake = fakes[host] = FakeClient(snapshot_for(serial) if snapshot is None else snapshot, hello)
         entry = MockConfigEntry(

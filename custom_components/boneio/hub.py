@@ -313,6 +313,7 @@ class BoneIOHub:
         if isinstance(message, SnapshotLoaded):
             self.causes.clear()
             self.areas.resume()
+            self.areas.send_list()
             async_register_devices(self)
             self._drop_missing()
         elif isinstance(message, Disconnected):

@@ -107,6 +107,7 @@ class AreaSync:
     def _area_changed(self, event: Event[ar.EventAreaRegistryUpdatedData]) -> None:
         for hub in self.hubs:
             hub.areas.kick()
+            hub.areas.send_list()
 
 
 @callback
@@ -413,6 +414,29 @@ class AreaReconciler:
         if self._unsaved:
             self._unsaved = False
             await self._store.async_save(self._saved)
+
+    @callback
+    def send_list(self) -> None:
+        """Tell the controller every area of Home Assistant by name, for its panel to offer for import.
+
+        Not while the entry sends no areas. The client sends nothing to a controller that does not take the list; one
+        not connected gets it on the next connection, which sends it again.
+        """
+        if not self.hub.sync_areas:
+            return
+        names = [area.name for area in ar.async_get(self.hub.hass).async_list_areas()]
+        entry = self.hub.entry
+        entry.async_create_background_task(
+            self.hub.hass, self._async_send_list(names), f"{DOMAIN} area list of {entry.entry_id}"
+        )
+
+    async def _async_send_list(self, names: list[str]) -> None:
+        try:
+            await self.hub.client.send_areas(names)
+        except NotConnected:
+            pass
+        except BoneIOError as err:
+            _LOGGER.debug("%s: the area list was not sent: %s", self.hub.entry.title, err)
 
     def mark_new(self, device_id: str) -> None:
         self._new.add(device_id)

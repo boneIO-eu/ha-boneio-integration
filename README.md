@@ -84,7 +84,8 @@ Settings → Devices & services → boneIO Black → the entry's menu → Reconf
 - A controller that comes back without its areas, for example after its configuration was restored, clears the areas of its devices in Home Assistant.
 - An area deleted on the controller clears the area of its devices in Home Assistant. An area deleted in Home Assistant clears them on the controller, where the empty area stays.
 - A change of a device's area that the controller refuses or does not answer is not repeated, so the two sides then differ until the next change. The log has a warning and the device is listed in the entry's diagnostics. A refused rename is warned about and not listed. A rename refused because the controller already has an area of that name sends the devices into that area instead, without a warning. A refusal for too many changes at once is retried after a minute.
-- One switch per controller, in the entry's options, turns sending off. With it off, nothing is sent to that controller, renames of its areas are not taken from it, and a device it moves still moves in Home Assistant. Turning it on again does not send what was changed while it was off.
+- The names of all Home Assistant areas are sent to the controller after every connection and whenever an area changes. Its panel offers the ones it does not have for import (Settings → Areas, and the area list of a device's form); nothing is added there until someone picks it. A controller from before this does not take the list and is sent nothing.
+- One switch per controller, in the entry's options, turns sending off. With it off, nothing is sent to that controller, the list of areas neither, renames of its areas are not taken from it, and a device it moves still moves in Home Assistant. Turning it on again does not send what was changed while it was off.
 
 ## Cleaning up
 
