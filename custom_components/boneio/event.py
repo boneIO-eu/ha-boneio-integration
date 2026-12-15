@@ -26,7 +26,13 @@ async def async_setup_entry(
 
 
 class BoneIOEvent(BoneIOEntity, EventEntity):
-    """An entity that fires the events of its description's types."""
+    """An entity that fires the events of its description's types.
+
+    The translation key names each type in Home Assistant's history and
+    automation editor; the entity's own name still comes from the controller.
+    """
+
+    _attr_translation_key = "boneio_event"
 
     @property
     def device_class(self) -> EventDeviceClass | None:

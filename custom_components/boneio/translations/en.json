@@ -148,5 +148,34 @@
         }
       }
     }
+  },
+  "entity": {
+    "event": {
+      "boneio_event": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single": "Single press",
+              "double": "Double press",
+              "triple": "Triple press",
+              "long": "Long press",
+              "double_then_long": "Double then long press",
+              "single_then_long": "Single then long press",
+              "double_then_single": "Double then single press",
+              "interlock_fault": "Interlock fault",
+              "cycle_complete": "Cycle complete",
+              "standby_blocked": "Start blocked by standby",
+              "password_guessing": "Password guessing",
+              "session_signed_out": "Session signed out",
+              "api_key_created": "API key created",
+              "config_saved_by_key": "Configuration saved by an API key",
+              "proposal_filed": "Change proposed",
+              "api_key_new_source": "API key used from a new address",
+              "api_key_permissions_changed": "API key permissions changed"
+            }
+          }
+        }
+      }
+    }
   }
 }

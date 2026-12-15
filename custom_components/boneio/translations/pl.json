@@ -148,5 +148,34 @@
         }
       }
     }
+  },
+  "entity": {
+    "event": {
+      "boneio_event": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single": "Pojedyncze kliknięcie",
+              "double": "Podwójne kliknięcie",
+              "triple": "Potrójne kliknięcie",
+              "long": "Długie przytrzymanie",
+              "double_then_long": "Podwójne + długie",
+              "single_then_long": "Pojedyncze + długie",
+              "double_then_single": "Podwójne + pojedyncze",
+              "interlock_fault": "Błąd blokady wyjść",
+              "cycle_complete": "Cykl zakończony",
+              "standby_blocked": "Start zablokowany trybem czuwania",
+              "password_guessing": "Zgadywanie hasła",
+              "session_signed_out": "Sesja wylogowana",
+              "api_key_created": "Utworzono klucz API",
+              "config_saved_by_key": "Klucz API zapisał konfigurację",
+              "proposal_filed": "Nowa propozycja zmiany",
+              "api_key_new_source": "Klucz API z nowego adresu",
+              "api_key_permissions_changed": "Zmienione uprawnienia klucza API"
+            }
+          }
+        }
+      }
+    }
   }
 }
