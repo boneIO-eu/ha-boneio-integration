@@ -49,6 +49,10 @@ class BoneIOAlarmControlPanel(BoneIOEntity, AlarmControlPanelEntity):
     @property
     def supported_features(self) -> AlarmControlPanelEntityFeature:
         features = AlarmControlPanelEntityFeature(0)
+        if not self.hub.client.permissions.get("alarm"):
+            # The controller refuses every arming and the trigger to this key: none is offered.
+            # Disarm is no feature in Home Assistant, so its button stays, refused like the rest.
+            return features
         for name in self.data.supported_features:
             features |= FEATURES.get(name, AlarmControlPanelEntityFeature(0))
         return features

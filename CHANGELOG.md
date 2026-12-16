@@ -6,6 +6,7 @@
 
 - Home Assistant's areas are sent to the controller, by name, after every connection and whenever an area is added, renamed or removed. The controller's panel offers the ones it does not have for import, in Settings → Areas and in the area list of a device's form; nothing is added on the controller until someone picks it there. It needs a controller that takes the list (an older one is sent nothing) and a key allowed to set areas; with "send areas to the controller" turned off in the entry's options, the list is not sent either.
 - Events have names in Home Assistant's history and automation editor, in English and Polish: a press, a double, triple or long press, the press sequences (double then long, single then long, double then single), and the irrigation and security events. Until now the raw type showed, such as `double_then_long`.
+- An alarm panel offers no arming and no trigger while the key lacks the controller's alarm permission, and offers them again as soon as it is given back, without a reload. Disarm cannot be hidden in Home Assistant: its button stays and is refused like the rest.
 - A new icon: the boneIO "b" on a blue tile; the boneIO wordmark is the logo, in light and dark versions.
 - Requires `aioboneio` 0.4.0.
 

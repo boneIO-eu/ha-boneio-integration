@@ -25,6 +25,7 @@ from aioboneio import (
     InvalidAuth,
     Message,
     PairingOffer,
+    PermissionsChanged,
     SnapshotLoaded,
     StateChanged,
     UnsupportedVersion,
@@ -323,7 +324,8 @@ class BoneIOHub:
         elif isinstance(message, Disconnected) and isinstance(message.error, Forbidden):
             # The client keeps asking now and then, so no reload follows: the issue stays until it connects.
             self._report_refused()
-        if isinstance(message, Connected | SnapshotLoaded | Disconnected):
+        # A permission decides what an entity offers (an alarm panel without ``alarm`` offers no arming).
+        if isinstance(message, Connected | SnapshotLoaded | Disconnected | PermissionsChanged):
             for entity in list(self.objects.values()):
                 self._write(entity)
         if isinstance(message, SnapshotLoaded):

@@ -6,7 +6,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from aioboneio import CommandError, StateChanged
+from aioboneio import CommandError, PermissionsChanged, StateChanged
 from homeassistant.components.alarm_control_panel.const import AlarmControlPanelEntityFeature as Feature
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
@@ -39,6 +39,18 @@ async def test_description_and_state(hass: HomeAssistant, setup_integration: Set
     assert state.attributes["supported_features"] == ALL
     fake.push(StateChanged(entity=replace(fake.entities[HOUSE], state={"state": "armed_away"})))
     assert get(hass)[1].state == "armed_away"
+
+
+async def test_no_feature_is_offered_without_the_alarm_permission(
+    hass: HomeAssistant, setup_integration: SetupIntegration
+) -> None:
+    _, fake = await setup_integration()
+    fake.permissions = {**fake.permissions, "alarm": False}
+    fake.push(PermissionsChanged(permissions=fake.permissions))
+    assert get(hass)[1].attributes["supported_features"] == 0
+    fake.permissions = {**fake.permissions, "alarm": True}
+    fake.push(PermissionsChanged(permissions=fake.permissions))
+    assert get(hass)[1].attributes["supported_features"] == ALL
 
 
 @pytest.mark.parametrize("value", [None, "panic", 3])
