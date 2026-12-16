@@ -60,10 +60,23 @@ async def test_event_of_unknown_entity_is_ignored(hass: HomeAssistant, setup_int
 #: Every event type a controller announces: input presses and their sequences,
 #: irrigation and security events.
 CONTROLLER_EVENT_TYPES = (
-    "single", "double", "triple", "long", "double_then_long", "single_then_long", "double_then_single",
-    "interlock_fault", "cycle_complete", "standby_blocked",
-    "password_guessing", "session_signed_out", "api_key_created", "config_saved_by_key",
-    "proposal_filed", "api_key_new_source", "api_key_permissions_changed",
+    "single",
+    "double",
+    "triple",
+    "long",
+    "double_then_long",
+    "single_then_long",
+    "double_then_single",
+    "interlock_fault",
+    "cycle_complete",
+    "standby_blocked",
+    "password_guessing",
+    "session_signed_out",
+    "api_key_created",
+    "config_saved_by_key",
+    "proposal_filed",
+    "api_key_new_source",
+    "api_key_permissions_changed",
 )
 
 

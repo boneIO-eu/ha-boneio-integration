@@ -81,7 +81,12 @@ class FakeClient:
         # What the controller allows; names are off until a test turns them on. ``rename`` appends to ``calls`` as
         # ("rename", device, name) and raises ``name_error``.
         self.permissions = {
-            "control": True, "alarm": True, "system": True, "areas": True, "area_names": True, "names": False,
+            "control": True,
+            "alarm": True,
+            "system": True,
+            "areas": True,
+            "area_names": True,
+            "names": False,
         }
         self.name_error: BoneIOError | None = None
         # Every area list a controller that takes one was sent.
