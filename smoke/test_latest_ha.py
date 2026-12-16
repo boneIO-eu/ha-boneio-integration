@@ -102,7 +102,9 @@ def test_entities_write_their_state(caplog: pytest.LogCaptureFixture) -> None:
         for platform, extra in descriptions.items()
     }
     hub = SimpleNamespace(
-        client=SimpleNamespace(entities={e.id: e for e in entities.values()}, devices={}, connected=True),
+        client=SimpleNamespace(
+            entities={e.id: e for e in entities.values()}, devices={}, connected=True, permissions={"alarm": True}
+        ),
         serial=CONTROLLER_ID,
     )
     made = {
