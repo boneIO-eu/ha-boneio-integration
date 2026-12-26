@@ -5,18 +5,20 @@ from __future__ import annotations
 from base64 import b64decode
 
 from aioboneio import Client, Key, pinned_context
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntry
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.ssl import get_default_context
 
 from .areas import async_get_area_sync, async_remove_area_state
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
 from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, api_refused_issue_id, unsupported_version_issue_id
-from .repairs import async_delete_alarm_issues, stale_entities_issue_id
+from .repairs import async_delete_alarm_issues, async_update_alarm_issues, stale_entities_issue_id
 
 PLATFORMS = [
     Platform.ALARM_CONTROL_PANEL,
@@ -62,6 +64,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
     entry.runtime_data = hub
     # Not when Home Assistant stops: an issue the person ignored stays so over a restart.
     entry.async_on_unload(lambda: async_delete_alarm_issues(hub))
+
+    @callback
+    def renamed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
+        if changed is entry and change is ConfigEntryChange.UPDATED:
+            async_update_alarm_issues(hub)
+
+    # Not an update listener: Home Assistant refuses to reconfigure an entry that has one.
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, renamed))
 
     async def stop(event: Event) -> None:
         await hub.async_stop()

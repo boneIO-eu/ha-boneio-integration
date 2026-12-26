@@ -115,6 +115,17 @@ async def test_a_lost_connection_keeps_the_issue_and_what_the_person_ignored(
     assert raised(hass)[issue_id].dismissed_version is not None
 
 
+async def test_a_renamed_entry_is_named_so_at_once(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
+    entry, _ = await setup_integration(with_alerts(alert("supply_alert", {"on": True}), alert("overheat_alert", None)))
+    hass.config_entries.async_update_entry(entry, title="Boiler room")
+    await hass.async_block_till_done()
+    assert [issue.translation_placeholders for issue in raised(hass).values()] == [{"name": "Boiler room"}]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.config_entries.async_update_entry(entry, title="Cellar")
+    await hass.async_block_till_done()
+    assert raised(hass) == {}
+
+
 async def test_it_goes_with_the_entity(hass: HomeAssistant, setup_integration: SetupIntegration) -> None:
     _, fake = await setup_integration(with_alerts(*(alert(a, {"on": True}) for a in ALARMS)))
     fake.push(EntityRemoved(entity_id=f"boneio_{SERIAL}_updatesupply_alert"))
