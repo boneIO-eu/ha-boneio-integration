@@ -16,7 +16,7 @@ from .areas import async_get_area_sync, async_remove_area_state
 from .const import CONF_CA, CONF_KEY, CONF_TRUST, DOMAIN
 from .devices import async_register_devices
 from .hub import BoneIOConfigEntry, BoneIOHub, api_refused_issue_id, unsupported_version_issue_id
-from .repairs import stale_entities_issue_id
+from .repairs import async_delete_alarm_issues, stale_entities_issue_id
 
 PLATFORMS = [
     Platform.ALARM_CONTROL_PANEL,
@@ -60,6 +60,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoneIOConfigEntry) -> bo
     entry.async_on_unload(lambda: area_sync.remove_hub(hub))
     await hub.async_start()
     entry.runtime_data = hub
+    # Not when Home Assistant stops: an issue the person ignored stays so over a restart.
+    entry.async_on_unload(lambda: async_delete_alarm_issues(hub))
 
     async def stop(event: Event) -> None:
         await hub.async_stop()

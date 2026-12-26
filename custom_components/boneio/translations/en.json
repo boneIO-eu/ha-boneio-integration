@@ -117,6 +117,14 @@
       "title": "{name} refuses the native API",
       "description": "The boneIO Black controller {name} refuses the native API. Turn the native API on in the controller's panel."
     },
+    "supply_alert": {
+      "title": "{name}: supply voltage too low",
+      "description": "The supply voltage of the boneIO Black controller {name} is too low. The controller needs 24 V DC: with less, its relays may click without closing their contacts, while Home Assistant shows the outputs as on. Check the power supply. This issue goes by itself once the voltage is back."
+    },
+    "overheat_alert": {
+      "title": "{name} is overheating",
+      "description": "The boneIO Black controller {name} has been too hot for over an hour. Give the cabinet some air and check what heats it. This issue goes by itself once the controller has cooled down."
+    },
     "stale_entities": {
       "title": "{name} no longer has {count} entities",
       "fix_flow": {

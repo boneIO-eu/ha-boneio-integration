@@ -91,6 +91,10 @@ Settings → Devices & services → boneIO Black → the entry's menu → Reconf
 
 When the controller no longer reports some entities, Home Assistant offers a repair that lists them. The form names ten entities and counts the rest. It deletes only what it listed, after you confirm. Entities of Modbus and CAN devices are never listed. Deleting removes the entities from Home Assistant. What was already recorded stays in the database under the same entity IDs until Home Assistant's usual retention removes it.
 
+## Alarms of the controller
+
+While the controller's supply voltage is too low for its relays, or the controller has been too hot for an hour, Home Assistant shows an issue in Settings → Repairs. It goes by itself with the alarm. The controller's diagnostic sensors "Supply voltage" and "Overheating" say the same to automations. It needs a controller application that has these sensors (1.7 builds).
+
 ## What switched it?
 
 When the controller knows what changed an entity, the logbook says so next to the change, as "triggered by ...". For a cause that is no entity, the line is the cause itself, for example "triggered by web panel".

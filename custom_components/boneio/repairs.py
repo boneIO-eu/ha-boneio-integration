@@ -1,9 +1,10 @@
-"""A repair that removes the registry entries of entities the controller no longer reports."""
+"""The repair that removes the entities the controller no longer reports, and the issues of the controller's own alarms."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import aioboneio
 import probatio
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.config_entries import ConfigEntryState
@@ -26,6 +27,56 @@ MAX_LISTED = 10
 
 def stale_entities_issue_id(entry: ConfigEntry) -> str:
     return f"stale_entities_{entry.entry_id}"
+
+
+# The alarms about the controller itself, by the id of their binary sensor on the controller. With too low a supply the
+# relays do not switch now; an overheating controller still works.
+ALARMS = {"supply_alert": ir.IssueSeverity.ERROR, "overheat_alert": ir.IssueSeverity.WARNING}
+
+
+def alarm_issue_id(entry: ConfigEntry, alarm: str) -> str:
+    return f"{alarm}_{entry.entry_id}"
+
+
+def alarm_of(entity: aioboneio.Entity) -> str | None:
+    """Which of ``ALARMS`` the entity tells of, if any. Its id is all that every controller sends to know it by."""
+    if entity.platform != "binary_sensor" or entity.source != "system":
+        return None
+    return next((alarm for alarm in ALARMS if entity.id.endswith(f"_update{alarm}")), None)
+
+
+def async_update_alarm_issues(hub: BoneIOHub) -> None:
+    """Have an issue for each alarm that is on, and none for one that is off or that the controller does not have.
+
+    A state not known, or a lost connection, changes nothing: the issue stays as it was, also ignored. That an entity
+    is missing counts only once the controller is ready and has told all it has.
+    """
+    if not hub.client.connected:
+        return
+    entities = {alarm: entity for entity in hub.client.entities.values() if (alarm := alarm_of(entity)) is not None}
+    for alarm, severity in ALARMS.items():
+        if (entity := entities.get(alarm)) is None:
+            on = False if hub.client.ready else None
+        else:
+            on = (entity.state or {}).get("on") if entity.available else None
+        if on is True:
+            ir.async_create_issue(
+                hub.hass,
+                DOMAIN,
+                alarm_issue_id(hub.entry, alarm),
+                is_fixable=False,
+                severity=severity,
+                translation_key=alarm,
+                translation_placeholders={"name": hub.entry.title},
+            )
+        elif on is False:
+            ir.async_delete_issue(hub.hass, DOMAIN, alarm_issue_id(hub.entry, alarm))
+
+
+def async_delete_alarm_issues(hub: BoneIOHub) -> None:
+    """Take the issues down with the entry: nothing would end them then."""
+    for alarm in ALARMS:
+        ir.async_delete_issue(hub.hass, DOMAIN, alarm_issue_id(hub.entry, alarm))
 
 
 def _modbus_or_can(hub: BoneIOHub, registered: dr.AnyDeviceEntry | None) -> bool:

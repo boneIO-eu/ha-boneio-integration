@@ -46,7 +46,7 @@ from .causes import Causes
 from .const import CONF_CA, CONF_TRUST, DOMAIN
 from .devices import async_device_updated, async_register_devices, async_remove_empty_child
 from .names import NameSender
-from .repairs import async_update_stale_issue
+from .repairs import alarm_of, async_update_alarm_issues, async_update_stale_issue
 
 if TYPE_CHECKING:
     from .entity import BoneIOEntity
@@ -239,6 +239,7 @@ class BoneIOHub:
         """Note that every platform has had its setup, so a platform without an adder is really unsupported."""
         self._platforms_ready = True
         self._report_skipped()
+        async_update_alarm_issues(self)
         try:
             async_update_stale_issue(self)
         except Exception:
@@ -282,6 +283,10 @@ class BoneIOHub:
         self._handle(message)
         if isinstance(message, ControllerReady | SnapshotLoaded | EntityAdded | EntityRemoved):
             async_update_stale_issue(self)
+        if isinstance(message, ControllerReady | SnapshotLoaded | EntityRemoved) or (
+            isinstance(message, StateChanged | EntityAdded | EntityUpdated) and alarm_of(message.entity) is not None
+        ):
+            async_update_alarm_issues(self)
 
     def _handle(self, message: Message) -> None:
         if isinstance(message, StateChanged):

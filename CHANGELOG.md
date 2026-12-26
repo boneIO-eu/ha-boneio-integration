@@ -2,6 +2,10 @@
 
 0.4.0 is the first published release; the earlier versions were used only in development.
 
+## Unreleased
+
+- An issue in Repairs while a controller's supply voltage is too low for its relays, or while the controller overheats. It names the controller, says what to do and goes by itself.
+
 ## 0.7.0
 
 - Home Assistant's areas are sent to the controller, by name, after every connection and whenever an area is added, renamed or removed. The controller's panel offers the ones it does not have for import, in Settings → Areas and in the area list of a device's form; nothing is added on the controller until someone picks it there. It needs a controller that takes the list (an older one is sent nothing) and a key allowed to set areas; with "send areas to the controller" turned off in the entry's options, the list is not sent either.

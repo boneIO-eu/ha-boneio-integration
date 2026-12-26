@@ -117,6 +117,14 @@
       "title": "{name} odrzuca natywne API",
       "description": "Sterownik boneIO Black {name} odrzuca natywne API. Włącz natywne API w panelu sterownika."
     },
+    "supply_alert": {
+      "title": "{name}: za niskie napięcie zasilania",
+      "description": "Napięcie zasilania sterownika boneIO Black {name} jest za niskie. Sterownik wymaga 24 V DC: przy niższym napięciu przekaźniki mogą klikać, nie załączając styków, choć Home Assistant pokazuje wyjścia jako włączone. Sprawdź zasilacz. To zgłoszenie zniknie samo, gdy napięcie wróci do normy."
+    },
+    "overheat_alert": {
+      "title": "{name} się przegrzewa",
+      "description": "Sterownik boneIO Black {name} jest zbyt gorący od ponad godziny. Zapewnij przewiew w szafie i sprawdź, co ją nagrzewa. To zgłoszenie zniknie samo, gdy sterownik ostygnie."
+    },
     "stale_entities": {
       "title": "{name} nie ma już {count} encji",
       "fix_flow": {
