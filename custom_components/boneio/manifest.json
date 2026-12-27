@@ -10,6 +10,6 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/boneIO-eu/ha-boneio-integration/issues",
   "requirements": ["aioboneio==0.4.0"],
-  "version": "0.7.0",
+  "version": "0.8.0",
   "zeroconf": ["_boneio._tcp.local."]
 }

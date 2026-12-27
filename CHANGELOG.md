@@ -2,7 +2,7 @@
 
 0.4.0 is the first published release; the earlier versions were used only in development.
 
-## Unreleased
+## 0.8.0
 
 - An issue in Repairs while a controller's supply voltage is too low for its relays, or while the controller overheats. It names the controller, says what to do and goes by itself.
 
