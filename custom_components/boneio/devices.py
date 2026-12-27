@@ -66,11 +66,10 @@ def _device_fields(hub: BoneIOHub, device: aioboneio.Device) -> tuple[dict[str, 
 def device_info(hub: BoneIOHub, device: aioboneio.Device) -> DeviceInfo | ChildDeviceInfo:
     """What the registry needs to know of ``device``: a child device, or a plain one reached via its parent."""
     fields, is_child = _device_fields(hub, device)
-    info: DeviceInfo | ChildDeviceInfo
     if is_child:
-        info = ChildDeviceInfo(**fields)  # type: ignore[typeddict-item]  # keys are fixed in _device_fields
-    else:
-        info = DeviceInfo(**fields)  # type: ignore[typeddict-item]
+        child: ChildDeviceInfo = ChildDeviceInfo(**fields)  # type: ignore[typeddict-item]  # keys are fixed in _device_fields
+        return child
+    info: DeviceInfo = DeviceInfo(**fields)  # type: ignore[typeddict-item]
     return info
 
 

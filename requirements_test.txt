@@ -1,4 +1,6 @@
 aioboneio==0.4.0
 pytest-homeassistant-custom-component==0.13.375
+# Its fixtures patch a function that habluetooth 10 no longer has.
+habluetooth==8.0.0
 mypy
 ruff
